@@ -11,6 +11,8 @@
 | D-006 | Degree requirements modeled via category buckets and N-of-M course mappings | Entry 3 | Accepted |
 | D-007 | Deterministic course ranking formula based on category criticality and transitive DAG unlock depth | Entry 5 | Accepted |
 | D-008 | CourseRepository interface separating domain rules from Postgres persistence (Dependency Inversion) | Entry 5 | Accepted |
+| D-009 | JWT Authentication and Token-Derived Tenant Isolation (Enforcing Non-Negotiable Rule 2) | Entry 7 | Accepted |
+| D-010 | Server-Side Enrollment Re-Validation Pipeline (Prerequisites, Offerings, Duplicates) | Entry 7 | Accepted |
 
 ## Open Questions
 | Question ID | Assumption Made | Impact if Wrong | Status |
@@ -25,6 +27,7 @@
 | P-002 | `next lint` prompted for interactive ESLint configuration and warned about workspace lockfile | Next.js 15 requires an explicit ESLint configuration file and `outputFileTracingRoot` in monorepo setups | Created `frontend/.eslintrc.json` extending `next/core-web-vitals` and configured `outputFileTracingRoot: path.join(__dirname, '../')` in `frontend/next.config.mjs`. |
 | P-003 | Seed test assertion expected 'F' but encountered 'D' for a failed course enrollment | Dana Patel had a prerequisite-failing grade of 'D' (non-passing for CS requirements needing min C) categorized under FAILED status with 0 earned credits | Updated `seed.test.ts` to validate that FAILED enrollments permit `['F', 'D']` while strictly requiring 0 credits earned. |
 | P-004 | ESLint flagged `any` type assertions in `golden.test.ts` | Strict TypeScript ESLint rejects `any` per non-negotiables | Replaced `as any` with strongly typed domain unions `RequirementCategory` and `EnrollmentStatus`. |
+| P-005 | TypeScript strict null checks flagged potential undefined in Drizzle schema insert types | In Drizzle, table columns with default values are typed as optional (`T | undefined`) in `InferInsertModel` | Added explicit nullish coalescing defaults in repository mapping (`durationSemesters ?? 8`, `capacity ?? 30`, `status ?? 'OPEN'`). |
 
 ---
 
@@ -190,3 +193,61 @@
   - Ran `npm run lint`: 0 errors, 0 warnings.
   - Ran `npm run build`: Production compilation passed cleanly.
 - **Next:** Commit and tag `step-2`, then begin Step 3: REST API, authentication, and validated enrollment endpoints.
+
+
+---
+
+## Entry 7 | Step 3 | REST API, Authentication & Enrollment Re-Validation Architecture
+- **What I did:** Designed the REST API endpoints, JWT authentication mechanism, Zod validation schemas, and server-side enrollment re-validation pipeline.
+- **Why:** Non-Negotiable Rule 1 dictates that enrollment changes must go exclusively through the validated REST API, triggered by deliberate UI action, and never via model output. Non-Negotiable Rule 2 dictates that `student_id` must always come from the authenticated token, never from model completions or client request bodies.
+- **Decision made:**
+  1. **Authentication (D-009):** Implemented JWT bearer token authentication using `jsonwebtoken`. Signed tokens include `{ studentId, email, name }`. Auth middleware extracts `studentId` from the verified token and attaches it to `req.studentId`. All `/me/*` routes read exclusively from `req.studentId`.
+  2. **Enrollment Re-validation (D-010):** `POST /me/enrollments` re-validates:
+     - Request shape via Zod (`courseCode`, `semester`).
+     - Course existence and offering status in the specified semester (`status === 'OPEN'`).
+     - Absence of duplicate active enrollment in the same semester.
+     - Absence of prior passing completion (grade >= C).
+     - Prerequisite satisfaction via `checkPrerequisites` against student's immutable enrollment history.
+  3. **Dependency Injection in Express App:** Factory function `createApp(courseRepo: CourseRepository)` returns configured Express app. Allows integration testing against `InMemoryCourseRepository` without requiring database connectivity, while `index.ts` instantiates `PostgresCourseRepository` for runtime.
+- **Alternatives considered:**
+  - *Extracting studentId from request body or query parameter:* Rejected by Non-Negotiable Rule 2 (Cross-tenant security vulnerability).
+  - *Trusting frontend client prerequisite checks without server re-validation:* Rejected by Non-Negotiable Rule 1 (Server must re-validate prerequisites before writing to Enrollment).
+- **Trade-offs / risks:**
+  - Requires maintaining JWT secret in environment variables.
+- **How I verified it:** Formulated integration test plan for unauthenticated access, tenant isolation, and enrollment re-validation.
+- **Next:** Implement `src/auth/jwt.ts`, `src/routes/me.ts`, `src/routes/courses.ts`, `src/routes/auth.ts`, `src/app.ts`, and comprehensive integration tests in `src/api.test.ts`.
+
+
+---
+
+## Entry 8 | Step 3 | REST API, Authentication & Enrollment Validation Verification
+- **What I did:**
+  - Implemented JWT authentication and middleware in `backend/src/auth/jwt.ts` (`signToken`, `verifyToken`, `requireAuth`).
+  - Implemented authenticated endpoints in `backend/src/routes/me.ts`:
+    - `GET /me/progress`: Retrieves authenticated student's degree audit using `ProgressTracker`.
+    - `GET /me/recommendations`: Retrieves deterministic course recommendations using `RecommendationEngine`.
+    - `POST /me/enrollments`: Server-side validated registration endpoint enforcing Non-Negotiable Rule 1 (strict UI/REST API path only) and Rule 2 (`student_id` strictly from JWT token). Re-validates active offering, capacity/status, duplicate enrollment, prior passing grade, and prerequisite satisfaction.
+  - Implemented course catalog endpoints in `backend/src/routes/courses.ts`:
+    - `GET /courses`: Returns full curriculum list.
+    - `GET /courses/:code`: Returns course details, prerequisites, and offerings.
+  - Implemented authentication helper routes in `backend/src/routes/auth.ts`:
+    - `POST /auth/login`: Authenticates student by email and issues JWT.
+    - `GET /auth/personas`: Exposes persona list with pre-generated tokens for testing.
+  - Wired application factory in `backend/src/app.ts` (`createApp`) enabling dependency injection.
+  - Implemented integration test suite in `backend/src/api.test.ts` (14 tests) covering 401 unauthenticated rejection, student-to-student tenant isolation (adversarial body injection attempt), course catalog lookups, enrollment re-validation failures, and successful enrollment.
+  - Conducted live HTTP curl flow verification against the live server.
+- **Why:** Delivers the secure, validated REST API boundary between students and the academic data layer.
+- **Decision made:**
+  - Implemented dependency injection in `createApp(courseRepo)` so that the exact same Express application can run against `PostgresCourseRepository` in production and `InMemoryCourseRepository` in local testing.
+- **Alternatives considered:**
+  - *Extracting studentId from request body or query parameter:* Rejected by Non-Negotiable Rule 2 (Cross-tenant security vulnerability).
+  - *Trusting frontend client prerequisite checks without server re-validation:* Rejected by Non-Negotiable Rule 1 (Server must re-validate prerequisites before writing to Enrollment).
+- **Trade-offs / risks:**
+  - Any future enrollment mutations must continue through this endpoint only.
+- **How I verified it:**
+  - Integration tests in `api.test.ts` passed: 14/14 tests passed.
+  - Full test suite passed: 56 passing tests across workspaces.
+  - Monorepo linters passed with 0 errors and 0 warnings.
+  - Production builds (`npm run build`) succeeded across backend and frontend.
+  - Live curl flow verified: `POST /auth/login` -> `GET /me/progress` -> `GET /me/recommendations` -> `GET /courses/CS301` -> `POST /me/enrollments` (success for PHIL201) -> `POST /me/enrollments` (400 rejection for CS301 missing prerequisites).
+- **Next:** Commit and tag `step-3`, then begin Step 4: RAG Pipeline (`backend/src/rag/`).
