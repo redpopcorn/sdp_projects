@@ -9,6 +9,8 @@
 | D-004 | Dual Postgres roles (read-write vs read-only) from day zero | Entry 1 | Accepted |
 | D-005 | Prerequisite modeling using Conjunctive Normal Form (AND over OR groups) | Entry 3 | Accepted |
 | D-006 | Degree requirements modeled via category buckets and N-of-M course mappings | Entry 3 | Accepted |
+| D-007 | Deterministic course ranking formula based on category criticality and transitive DAG unlock depth | Entry 5 | Accepted |
+| D-008 | CourseRepository interface separating domain rules from Postgres persistence (Dependency Inversion) | Entry 5 | Accepted |
 
 ## Open Questions
 | Question ID | Assumption Made | Impact if Wrong | Status |
@@ -22,6 +24,7 @@
 | P-001 | Docker daemon unreachable from shell (`open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified`) | Docker Desktop is installed but the background daemon process/service is not currently running and unprivileged agent cannot run `Start-Service`. | Validate `docker-compose.yml` with `docker compose config`, support local test execution with in-memory mocks, and instruct user on launching Docker Desktop for containerized execution. |
 | P-002 | `next lint` prompted for interactive ESLint configuration and warned about workspace lockfile | Next.js 15 requires an explicit ESLint configuration file and `outputFileTracingRoot` in monorepo setups | Created `frontend/.eslintrc.json` extending `next/core-web-vitals` and configured `outputFileTracingRoot: path.join(__dirname, '../')` in `frontend/next.config.mjs`. |
 | P-003 | Seed test assertion expected 'F' but encountered 'D' for a failed course enrollment | Dana Patel had a prerequisite-failing grade of 'D' (non-passing for CS requirements needing min C) categorized under FAILED status with 0 earned credits | Updated `seed.test.ts` to validate that FAILED enrollments permit `['F', 'D']` while strictly requiring 0 credits earned. |
+| P-004 | ESLint flagged `any` type assertions in `golden.test.ts` | Strict TypeScript ESLint rejects `any` per non-negotiables | Replaced `as any` with strongly typed domain unions `RequirementCategory` and `EnrollmentStatus`. |
 
 ---
 
@@ -127,3 +130,63 @@
   - Monorepo linters passed with 0 errors and 0 warnings.
   - Production builds (`npm run build`) succeeded.
 - **Next:** Commit and tag `step-1`, then begin Step 2: Pure TypeScript Rules Engine (`backend/src/domain/` and repositories).
+
+
+---
+
+## Entry 5 | Step 2 | Rules Engine Architecture, CourseRepository & Ranking Design
+- **What I did:** Designed the domain rules engine (`backend/src/domain/`), repository abstraction layer (`backend/src/repositories/`), and advising services (`backend/src/services/`).
+- **Why:** The core advising logic must remain completely independent of database technology, web frameworks, and LLM APIs (Non-Negotiable Rule 4). All rules must operate on domain data structures passed via the `CourseRepository` interface.
+- **Decision made:**
+  1. **CourseRepository Interface (D-008):** Declared `CourseRepository` in `repositories/CourseRepository.ts`. Implemented `InMemoryCourseRepository` (for unit testing and golden tests) and `PostgresCourseRepository` (for database runtime).
+  2. **Grade Value Evaluation:** Letter grades are converted to numerical grade points: `A: 4.0, A-: 3.7, B+: 3.3, B: 3.0, B-: 2.7, C+: 2.3, C: 2.0, C-: 1.7, D: 1.0, F: 0.0`. `TR` (Transfer) is treated as 4.0 (satisfies prerequisites). `W` (Withdrawal) is 0.0 (does not satisfy prerequisites). A grade satisfies `minGrade` if `points(grade) >= points(minGrade)`.
+  3. **Ranking Formula (D-007):**
+     `score = (categoryWeight * 100) + (unlockValue * 25) - (creditsPenalty)`
+     Where:
+     - `categoryWeight`: `CORE` = 4, `MATH_SCIENCE` = 3, `MAJOR_ELECTIVE` = 2, `GENERAL_ED` = 1.
+     - `unlockValue`: Total count of downstream courses transitively dependent on this course in the prerequisite DAG (computed via BFS/DFS reachability). Courses on critical prerequisite paths (e.g. CS101, CS102, CS201) receive higher unlock scores.
+     - `creditsPenalty`: Subtle adjustment to favor standard 3-4 credit balanced loads.
+- **Alternatives considered:**
+  - *Hardcoding prerequisite logic in service methods:* Rejected by Non-Negotiable Rule 5 (rules must be rows).
+  - *LLM-assisted recommendation ranking:* Rejected by Non-Negotiable Rule 1 (Recommendation engine is deterministic, rules-based, unit-tested, no LLM).
+- **Trade-offs / risks:**
+  - Precomputing unlock value requires traversing the DAG; since catalog size is ~40 courses, this is negligible (<1ms) and deterministic.
+- **How I verified it:** Formulated complete mathematical and algorithmic specifications for tests.
+- **Next:** Implement domain types, `prerequisites.ts`, `degreeAudit.ts`, `eligibility.ts`, `ranking.ts`, repositories, and comprehensive golden test suite.
+
+
+---
+
+## Entry 6 | Step 2 | Rules Engine Implementation & Golden Tests Verification
+- **What I did:**
+  - Implemented pure TypeScript domain logic in `backend/src/domain/`:
+    - `types.ts`: Clean domain entities and result interfaces without DB/LLM dependencies.
+    - `grades.ts`: Grade points, minimum grade satisfaction logic, and GPA computation.
+    - `prerequisites.ts`: `checkPrerequisites` evaluating AND/OR clauses (CNF group IDs), minimum grades, corequisites, and repeated courses.
+    - `degreeAudit.ts`: `auditDegree` calculating requirement fulfillment, preventing double-counting, supporting "Pick N of M" rules, and evaluating graduation readiness using enrollments as source of truth.
+    - `eligibility.ts`: `getEligibleCourses` filtering active term offerings, excluding passed courses, permitting failed/withdrawn retakes, and checking prerequisites.
+    - `ranking.ts`: `calculateUnlockValues` (BFS reachability over DAG) and `rankCourses` (deterministic priority formula combining category weight, unlock depth, and retake boost).
+  - Implemented repository layer in `backend/src/repositories/`:
+    - `CourseRepository.ts`: Interface declaration and `InMemoryCourseRepository` implementation.
+    - `PostgresCourseRepository.ts`: Drizzle ORM implementation querying PostgreSQL.
+  - Implemented domain services in `backend/src/services/`:
+    - `ProgressTracker.ts`: Computes degree audit for authenticated student.
+    - `RecommendationEngine.ts`: Generates deterministic, ranked course recommendations.
+  - Implemented comprehensive unit tests and Golden test suite:
+    - `prerequisites.test.ts` (9 tests covering OR groups, min grades, repeated courses, withdrawals, corequisites).
+    - `degreeAudit.test.ts` (4 tests covering credit summation, category buckets, "pick N of M", repeated course deduplication).
+    - `eligibility.test.ts` (3 tests covering term filtering, passed exclusions, retake allowance).
+    - `ranking.test.ts` (3 tests covering DAG unlock depth, category prioritization, retake priority).
+    - `golden.test.ts` (5 golden tests using `InMemoryCourseRepository` covering all student personas).
+- **Why:** The rules engine is the deterministic backbone of the academic advisor. It must be 100% unit-tested and isolated from IO and non-deterministic LLM behavior.
+- **Decision made:** Structured `InMemoryCourseRepository` to be initialized directly with canonical curriculum seed data, enabling instant, high-fidelity testing of real student advising scenarios without DB dependencies.
+- **Alternatives considered:**
+  - *Coupling rules engine to Drizzle queries:* Rejected by Non-Negotiable Rule 4 (Domain must have no DB imports and depend on repository interface).
+- **Trade-offs / risks:**
+  - Requires maintaining in-memory and Postgres repository implementations in sync, guaranteed by the `CourseRepository` TypeScript interface.
+- **How I verified it:**
+  - Ran `npm test`: 42 passing tests across 9 test files (exit code 0).
+  - Golden tests verified: Freshman audit, Senior Capstone ranking, Failed student CS102 retake priority, Transfer student credit recognition, and Mid-degree upper-level core eligibility.
+  - Ran `npm run lint`: 0 errors, 0 warnings.
+  - Ran `npm run build`: Production compilation passed cleanly.
+- **Next:** Commit and tag `step-2`, then begin Step 3: REST API, authentication, and validated enrollment endpoints.
