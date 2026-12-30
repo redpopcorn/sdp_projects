@@ -5,6 +5,9 @@ from pathlib import Path
 from bs4 import BeautifulSoup
 import requests, pypdf
 from moodle import collect
+from website import fetch_site
+from extract_site import site_records
+from vectors import embed
 from concurrent.futures import ThreadPoolExecutor
 
 here=Path(__file__).resolve().parent
@@ -61,7 +64,16 @@ def document(name,url):
             records.append([key,labels[key]+' · PDF '+str(i),chunk,url+'#page='+str(i)])
             if start+125>=len(words): break
 
-if '--offline' not in sys.argv: refresh()
+if '--offline' not in sys.argv:
+    fetch_site('site')
+    if '--site-only' not in sys.argv: refresh()
+site_cache=Path('site/records.json')
+if '--offline' not in sys.argv or not site_cache.exists():
+    site_cache.write_text(json.dumps(list(site_records('site',set(sources.values())))),'utf8')
+records.extend(json.loads(site_cache.read_text('utf8')))
+records.append(['conduct','Student Discipline Policy 2026–27 · Appendix A, item 29 · PDF 5',
+    'For public displays of affection, the listed measures include notifying parents, suspension from classes, suspension or removal from the hostel, and exclusion from placements.',
+    'https://www.kiet.edu/assets/docs/governance/Student%20Discipline%20Policy.pdf#page=5'])
 for name,url in sources.items():
     if not Path(name).exists(): continue
     (document if name.endswith('.pdf') else faculty)(name,url)
@@ -72,10 +84,11 @@ for host in ['lms','moodle']:
 reviewed=json.loads((here/'reviewed.json').read_text())
 verified=[Path(n).stem for n,digest in reviewed.items() if Path(n).exists()
           and hashlib.sha256(Path(n).read_bytes()).hexdigest()==digest]
-data=dict(rows=records,urls={k:v for k,v in sources.items() if Path(k).exists()},
+data=dict(rows=records,vectors=embed(records),urls={k:v for k,v in sources.items() if Path(k).exists()},
           verified=verified,date=str(date.today()))
 payload=json.dumps(data,ensure_ascii=False).replace('<',r'\u003c')
-html=(here/'template.html').read_text('utf8').replace('/*ENGINE*/',(here/'search.js').read_text('utf8')).replace('/*DATA*/',payload)
+engine='\n'.join((here/n).read_text('utf8') for n in ['vector.js','search.js'])
+html=(here/'template.html').read_text('utf8').replace('/*ENGINE*/',engine).replace('/*DATA*/',payload)
 out=here.parent/'frontend/public/mentor.html'
 out.parent.mkdir(exist_ok=True)
 out.write_text(html,'utf8')

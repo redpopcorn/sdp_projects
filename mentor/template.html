@@ -7,19 +7,28 @@
 <header><svg width="42" height="42" viewBox="0 0 42 42" aria-hidden="true"><path d="M8 12 Q16 11 21 16 Q26 11 34 12 V29 Q26 28 21 32 Q16 28 8 29 Z M21 16V32" fill="none" stroke="#efffc5" stroke-width="2"/></svg><strong>KIET Mentor</strong><small>Independent student guide</small></header>
 <main><div class="tag">Academics & campus life</div><h1>What do you want to know?</h1>
 <form><input id="q" type="search" required maxlength="350" placeholder="Ask about a rule, course or faculty member…" aria-label="Question"><button>Ask ↗</button></form>
-<div class="bar"><label>Rules &nbsp;<select id="scope"><option value="all">Compare both ordinances</option><option value="ord0">Autonomous V1.2</option><option value="ord1">University · 2026 onward</option></select></label><label id="aiToggle" hidden><input type="checkbox" id="ai"> Summarize with OpenAI</label><small id="status"></small></div>
-<nav><button>Back criteria</button><button>Who heads CSE?</button><button>Attendance for exams</button><button>Who teaches DBMS?</button><button>Vacation exam</button><button>Library hours</button></nav>
+<div class="bar"><label>Rules &nbsp;<select id="scope"><option value="all">Compare both ordinances</option><option value="ord0">Autonomous V1.2</option><option value="ord1">University · 2026 onward</option></select></label><label id="aiToggle" hidden><input type="checkbox" id="ai"> Summarize with AI</label><small id="status"></small></div>
+<nav><button>Who is dean of academics?</button><button>Back criteria</button><button>Who heads CSE?</button><button>Attendance for exams</button><button>Who teaches DBMS?</button><button>Vacation exam</button><button>Library hours</button></nav>
 <section aria-live="polite" id="result"></section>
 <footer class="note"><div id="stats"></div>
-<details><summary>Sources and limitations</summary>Public snapshots can include older courses. Confirm deadlines, grades and exceptions with your department. Moodle links use HTTP. Avoid entering credentials over HTTP. No private student records are indexed. Optional AI sends your question and matching passages to OpenAI. Leave personal details out.</details>
+<details><summary>Sources and limitations</summary>Public snapshots can include older courses. Confirm deadlines, grades and exceptions with your department. Moodle links use HTTP. Avoid entering credentials over HTTP. No private student records are indexed. Optional AI sends your question and matching passages to the selected provider. Leave personal details out.</details>
 <a href="https://www.kiet.edu/academics/ordinance/">Ordinances ↗</a><a href="https://www.kiet.edu/academics/faculty/">Directory ↗</a><a href="https://www.kiet.edu/academics/academic-calendar/">Calendars ↗</a><a href="https://www.kiet.edu/academics/circulars-notices/">Notices ↗</a></footer></main>
 <script>
 /*ENGINE*/
 const data=/*DATA*/,ask=createMentor(data),el=id=>document.getElementById(id)
 const count=t=>data.rows.filter(r=>r[0]===t).length
-el('stats').textContent=[count('faculty')+' faculty listings',count('course')+' Moodle courses',count('folder')+' categories',Object.keys(data.urls).filter(x=>x.endsWith('.pdf')).length+' PDF sources','Built '+data.date].join('  ·  ')
-el('status').textContent='Local search'
-if(location.protocol==='http:'&&location.port==='8765')fetch('/config').then(r=>r.json()).then(c=>el('aiToggle').hidden=!c.ai).catch(()=>{})
+el('stats').textContent=[new Set(data.rows.filter(r=>['web','office','faculty'].includes(r[0])).map(r=>r[3])).size+' official pages',count('faculty')+' faculty listings',count('course')+' Moodle courses',count('folder')+' categories',Object.keys(data.urls).filter(x=>x.endsWith('.pdf')).length+' PDF sources','Built '+data.date].join('  ·  ')
+el('status').textContent='Local vector search'
+if(data.private){
+ document.querySelector('nav').hidden=true
+ document.querySelector('footer').textContent=data.rows.length+' private passages · stored only in this file. Do not share this page.'
+ document.querySelector('h1').textContent='Search your course files'
+ el('scope').parentElement.hidden=true
+ el('q').placeholder='Enter a subject, topic or concept'
+}
+if(!data.private&&location.protocol==='http:'&&location.port==='8765')fetch('/config').then(r=>r.json()).then(c=>{
+ if(c.ai){el('aiToggle').lastChild.textContent=' Summarize with '+c.ai;el('aiToggle').hidden=false}
+}).catch(()=>{})
 let version=0
 function node(parent,tag,text){
  const n=document.createElement(tag);n.textContent=text;parent.append(n);return n
@@ -27,7 +36,8 @@ function node(parent,tag,text){
 async function run(){
  const question=el('q').value.trim(),scope=el('scope').value,parent=el('result'),id=++version
  if(!question)return
- const {answer,hits}=ask(question,scope)
+ const {answer,hits,local}=ask(question,scope)
+ el('status').textContent=local?'Private · on this device':'Local vector search'
  parent.replaceChildren()
  const box=node(parent,'div',answer);box.id='answer'
  if(!hits.length)return
@@ -38,8 +48,7 @@ async function run(){
    link.href=url;link.target='_blank';link.rel='noopener noreferrer'
    node(card,'p',body)
  })
- el('status').textContent='Local search'
- if(!el('ai').checked)return
+ if(local||data.private||!el('ai').checked)return
  el('status').textContent='Summarizing…'
  try{
    const r=await fetch('/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question,scope})})

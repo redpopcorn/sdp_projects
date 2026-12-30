@@ -1,4 +1,5 @@
-function createMentor({rows,urls,verified}) {
+function createMentor({rows,urls,verified,vectors,private:localOnly}) {
+  const similarities=(typeof module==='undefined'?vectorSearch:require('./vector'))(vectors)
   const stop = new Set('a an the and or of at in from on to is are were was with can my i do does how why when where what which who about for tell me please give show kiet college students student ka ke ki hai kya hain me kab kitna kitni batao sir maam dr mr ms prof'.split(' '))
   const words = s => [...new Set(s.toLowerCase().replace(/\bheads\b/g,'head').replace(/([bm])\.\s*(tech|sc|pharm)/g,'$1$2')
     .replace(/computer science (?:and |& )?engineering/g,'cse').replace(/information technology/g,'informationtechnology')
@@ -31,6 +32,10 @@ function createMentor({rows,urls,verified}) {
   }
   return function ask(question,scope='all'){
     const q=question.toLowerCase(), terms=words(question)
+    if(!localOnly&&/\b(sex|sexual activity|pda|public display of affection|make out|kiss(ing)?|intimacy|hook up)\b/.test(q)&&!/harass|assault|forced|abuse|education|ratio|gender/.test(q)){
+      const hits=rows.filter(r=>r[0]==='conduct')
+      return {local:true,answer:'Avoid sexual activity in public or shared campus spaces. KIET lists public displays of affection as a disciplinary issue. This rule does not establish permission for private rooms. Check with Student Welfare or your warden about hostel rules.\n\nAny intimacy requires freely given, ongoing consent. Respect privacy and stop if anyone is unsure or wants to stop.',hits}
+    }
     const none={answer:'I couldn’t verify that. Try a faculty name, course code or topic with your programme and admission year. For individual results, contact the exam cell.',hits:[]}
     let cohort=scope
     if (/university|deemed|(?:batch|intake|admitted in) 202[6-9]/.test(q)) cohort='ord1'
@@ -43,7 +48,7 @@ function createMentor({rows,urls,verified}) {
       /attendance|attendence/.test(q)?'attendance':
       /\b(back(s|log[s]?)?|supply|ff|ab|fail(ed)?|kt)\b/.test(q)?'back':
       /\b(pass(ing)?|cutoff|minimum marks)\b/.test(q)?'pass':''
-    if(topic && !/promotion|promoted|carry over|summer|form date|fees?|scholarship|placement|hostel|medical|deadline|grace|condonation/.test(q)){
+    if(!localOnly&&topic && !/promotion|promoted|carry over|summer|form date|fees?|scholarship|placement|hostel|medical|deadline|grace|condonation/.test(q)){
       if(!(cohort==='all'?['ord0','ord1']:[cohort]).every(k=>verified.includes(k)))
         return {...none,answer:'A rulebook is missing or changed. Check the official ordinances before using a cutoff.'}
       if(/pharm|ph\.?d|aktu|affiliated|202[0-3]/.test(q))return {...none,answer:'These quick rules do not cover that programme or batch. Check with your programme office before applying a cutoff.'}
@@ -59,7 +64,15 @@ function createMentor({rows,urls,verified}) {
       return hits.length?{answer:cohort==='all'?'Check which ordinance applies to your admission batch. The rules differ.':'Use these rules only if your programme follows the selected ordinance. Confirm individual eligibility with the exam cell.',hits}:none
     }
     if(!terms.length)return none
-    const teach=/teach|taught|teaching|instructor|moodle|course code/.test(q)
+    const semantic=similarities(q)
+    const leadership=/\b(deans?|heads?|director|academic leadership|in charge|leads?|manages?|oversees?)\b/.test(q)
+    if(leadership&&/\bacademics?\b/.test(q)&&!/planning|council|calendar|ranking|welfare/.test(q)){
+      const hits=rows.filter(r=>r[0]==='office'&&r[3].endsWith('/academics/team/')&&/^(Associate Dean|Director) Academics$/.test(r[1]))
+      const director=hits.find(r=>r[1]==='Director Academics')
+      const associates=hits.filter(r=>r!==director).map(r=>r[2].split(' · ')[0])
+      if(director&&associates.length)return {answer:'KIET lists '+director[2]+' as Director Academics. '+associates.join(' and ')+' are listed as Associate Deans Academics. The academic team page does not list a separate “Dean of Academics” title.',hits}
+    }
+    const teach=/\b(teaches|teach|taught|teaching|instructor|moodle|course code)\b/.test(q)
     const faculty=!teach&&/faculty|professor|dean|head|hod|teacher|\bdr\b/.test(q)
     const tokens=terms.filter(t=>!['get','apply','find','faculty','teaches','teach','teaching','taught','moodle','instructor','course','code','list','name','details','criterion','criteria','rules','rule','hod','batch','university','autonomous'].includes(t))
     if(faculty&&!tokens.length)return {...none,answer:'Which department or faculty member? Try “CSE faculty” or enter a name.'}
@@ -67,12 +80,16 @@ function createMentor({rows,urls,verified}) {
     rows.forEach((r,i)=>{
       const [type]=r
       if(cohort!=='all'&&['ord0','ord1'].includes(type)&&type!==cohort)return
-      if(faculty&&type!=='faculty'||teach&&!['course','folder'].includes(type))return
+      if(!localOnly&&(faculty&&!['faculty','office','web'].includes(type)||teach&&!['course','folder'].includes(type)))return
       if(!tokens.length&&!teach&&!faculty)return
       const matched=tokens.filter(t=>index[i].includes(t))
-      if(matched.length<Math.ceil(tokens.length*.55))return
+      if(matched.length<Math.ceil(tokens.length*.55)&&!(matched.length&&semantic[i]>.58))return
       let score=matched.reduce((a,t)=>a+Math.log(1+rows.length/counts.get(t)),0)
       score/=1+index[i].length/160
+      score+=4*semantic[i]
+      if(type==='web')score+=1.5
+      if(type==='office')score+=4
+      if(type==='office'&&tokens.every(t=>words(r[1]).includes(t)))score+=4
       if(type==='course'&&teach){
         score+=2
         if(/\b(dr|prof|mr|ms)\b/i.test(r[1]))score+=2
@@ -89,7 +106,7 @@ function createMentor({rows,urls,verified}) {
     ranked.sort((a,b)=>b[0]-a[0])
     const hits=[],seen=new Set()
     for(const [,r] of ranked){
-      const id=r[0]==='faculty'?r[1]+r[2]:r[3]
+      const id=['office','faculty','private'].includes(r[0])?r[1]+r[2]:r[3]
       if(!seen.has(id))hits.push(r)
       seen.add(id)
       if(hits.length===8)break
@@ -97,7 +114,8 @@ function createMentor({rows,urls,verified}) {
     if(!hits.length)return none
     const [type,label,body]=hits[0]
     let answer
-    if(type==='faculty'&&/head|hod|dean/.test(q))answer='KIET lists roles by programme and year. '+hits.filter(r=>/head|dean/i.test(r[2])&&r[1]===label).map(r=>r[2]).join('. ')
+    if(type==='office')answer='KIET lists '+body+' as '+label+'.'
+    else if(type==='faculty'&&/head|hod|dean/.test(q))answer='KIET lists roles by programme and year. '+hits.filter(r=>/head|dean/i.test(r[2])&&r[1]===label).map(r=>r[2]).join('. ')
     else if(type==='faculty')answer=label+' lists '+body+'. Check the linked directory for the full team.'
     else if(['course','folder'].includes(type))answer='Moodle lists “'+body+'” under '+label+'. A folder name alone cannot confirm your current instructor. Check the term and section.'
     else {
