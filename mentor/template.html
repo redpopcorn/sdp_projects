@@ -87,8 +87,49 @@ function start(){return {id:crypto.randomUUID(),scope:'all',turns:[]}}
 function node(parent,tag,text='',cls=''){
  const el=document.createElement(tag);el.className=cls;el.textContent=text;parent.append(el);return el
 }
+let database=false,writeQueue=Promise.resolve(),failedWrite=false
+async function historyAPI(method='GET',payload){
+ const response=await fetch('/history',{method,headers:{'X-KIET-History':'1','Content-Type':'application/json'},body:payload&&JSON.stringify(payload),keepalive:method!=='GET'})
+ if(!response.ok)throw Error('Chat history unavailable')
+ return response.json()
+}
+function sync(method,payload){
+ if(!database)return
+ const snapshot=structuredClone(payload)
+ $('saved').textContent='Saving…'
+ writeQueue=writeQueue.then(()=>historyAPI(method,snapshot)).catch(()=>{failedWrite=true}).finally(()=>{
+   $('saved').textContent=failedWrite?'Save failed · check server':'Saved in PostgreSQL'
+ })
+}
+async function loadChats(){
+ const legacy=JSON.parse(localStorage.getItem(key)||'null')
+ if(!database){
+   if(Array.isArray(legacy?.chats)){chats=legacy.chats;chat=chats.find(c=>c.id===legacy.selected)}
+   return
+ }
+ const stored=await historyAPI()
+ const existing=new Set(stored.map(c=>c.id))
+ // Import only normal histories previously saved by this browser on localhost.
+ if(Array.isArray(legacy?.chats)){
+   for(const item of [...legacy.chats].reverse()){
+     for(const [position,turn] of item.turns.entries()){
+       await historyAPI('PUT',{id:item.id,scope:item.scope,position,turn})
+     }
+     if(!existing.has(item.id))stored.unshift(item)
+   }
+   localStorage.removeItem(key)
+ }
+ chats=stored
+ const selected=legacy?.selected||localStorage.getItem(key+'-selected')
+ chat=chats.find(c=>c.id===selected)
+ $('saved').textContent='Saved in PostgreSQL'
+}
 function save(){
  if(temporary)return
+ if(database){
+   try{localStorage.setItem(key+'-selected',chat.id)}catch{}
+   return
+ }
  try{localStorage.setItem(key,JSON.stringify({chats,selected:chat.id}));storage=true}
  catch{storage=false}
  $('saved').textContent=storage?'Saved on this browser':'Storage full or disabled'
@@ -104,8 +145,8 @@ function sidebar(){
    btn.onclick=()=>select(item)
    const del=node(row,'button');del.append(icon('trash'));del.setAttribute('aria-label','Delete '+title)
    del.onclick=()=>{
-     if(!confirm('Delete this conversation from this browser?'))return
-     pending.get(item.id)?.abort();chats=chats.filter(c=>c!==item)
+     if(!confirm('Delete this saved conversation?'))return
+     sync('DELETE',{id:item.id});pending.get(item.id)?.abort();chats=chats.filter(c=>c!==item)
      if(item===chat)select(start());else{save();sidebar()}
    }
  }
@@ -153,7 +194,7 @@ function render(){
    const content=node(reply,'div','','content')
    if(busy&&turn===chat.turns.at(-1)){node(content,'div',turn.support?'Thinking…':'Checking KIET sources…','waiting');continue}
    format(node(content,'div','','answer'),turn.answer,turn.hits)
-   if(turn.support&&turn.hits.length){
+   if((turn.support||turn.schedule)&&turn.hits.length){
      const links=node(content,'div','','resources')
      for(const [,title,,url] of turn.hits)link(links,title+' ↗',url,'')
    }else if(turn.hits.length){
@@ -196,9 +237,11 @@ async function submit(question){
  }
  const result=ask(question,scope,prior)
  const cloud=$('model').value==='ai'&&!result.local&&!data.private&&(!!result.support||result.hits.length>0)
- const turn={question,support:result.support,answer:excerpt(result),topic:result.topic||question,hits:result.hits,local:!!result.local,mode:result.support?'General guidance · on device':result.local?'On device':'Local search'}
+ const turn={question,schedule:result.schedule,support:result.support,answer:excerpt(result),topic:result.topic||question,hits:result.hits,local:!!result.local,mode:result.schedule?'KIET exam documents':result.support?'General guidance · on device':result.local?'On device':'Local search'}
  turn.shared=cloud
- target.turns.push(turn)
+ const position=target.turns.push(turn)-1
+ const persist=()=>sync('PUT',{id:target.id,scope:target.scope,position,turn})
+ if(!temporary)persist()
  if(!temporary)chats=[target,...chats.filter(c=>c!==target)]
  const controller=new AbortController()
  if(cloud)pending.set(target.id,controller)
@@ -212,6 +255,7 @@ async function submit(question){
  }catch{turn.mode=controller.signal.aborted?'Stopped · local result':provider+' unavailable · local result'}
  finally{
    pending.delete(target.id)
+   if(chats.includes(target))persist()
    if(chat===target){save();render()}
    else if(chats.includes(target)){save();sidebar()}
  }
@@ -223,13 +267,18 @@ $('guide').onclick=()=>{
 }
 form.onsubmit=e=>{e.preventDefault();submit(q.value.trim())}
 document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>submit(b.dataset.p))
-$('scope').onchange=()=>{chat.scope=$('scope').value;save()}
+$('scope').onchange=()=>{
+ chat.scope=$('scope').value
+ if(!temporary&&chat.turns.length)sync('PATCH',{id:chat.id,scope:chat.scope})
+ save()
+}
 $('new').onclick=()=>select(start())
 $('temp').onclick=()=>select(start(),!temporary)
 $('search').onclick=()=>{$('filter').hidden=false;$('filter').focus()}
 $('filter').oninput=sidebar
 $('clear').onclick=()=>{
- if(!confirm('Delete all saved chats on this browser?'))return
+ if(!confirm('Delete all saved chats for this browser profile?'))return
+ sync('DELETE',{all:true})
  for(const c of chats)pending.get(c.id)?.abort()
  chats=[];if(!temporary)select(start());else{try{localStorage.removeItem(key)}catch{}sidebar()}
 }
@@ -242,22 +291,28 @@ async function init(){
  if(data.private){
    $('scope').parentElement.hidden=true;$('temp').hidden=true;document.querySelector('nav').hidden=true
    $('saved').textContent='Private · no history';document.querySelector('h1').textContent='Search your course files'
- }else{
-   try{
-     const saved=JSON.parse(localStorage.getItem(key))
-     if(Array.isArray(saved?.chats)){chats=saved.chats;chat=chats.find(c=>c.id===saved.selected)}
-   }catch{}
  }
  if(!data.private&&location.origin==='http://127.0.0.1:8765'){
    try{
-     provider=(await (await fetch('/config')).json()).ai
+     const config=await (await fetch('/config')).json()
+     provider=config.ai;database=config.postgres===true
      if(provider){
        const model=$('model');model.prepend(new Option(provider,'ai'))
        model.disabled=false;model.value='ai'
      }
    }catch{}
  }
+ if(!data.private){
+   try{await loadChats()}catch{
+     if(database){
+       failedWrite=true
+       $('saved').textContent='History unavailable · reload'
+     }
+   }
+ }
  select(chat||start(),temporary)
+ form.inert=false
 }
+form.inert=true
 init()
 </script></body></html>

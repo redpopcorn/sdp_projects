@@ -147,3 +147,22 @@ test('personal wording preserves KIET lookups and study coaching',()=>{
   assert.equal(ask('How do I improve my grades?').support,'general')
   assert.equal(ask('how to talk to girls').support,'relationship')
 })
+
+test('failed eam, BTech year and date stay together after loading history',()=>{
+  const history=[]
+  for(const question of ['ok what if i failed my eam','i am in btech 3rd year','date']){
+    const result=ask(question,'all',JSON.parse(JSON.stringify(history)))
+    assert.ok(result.schedule&&result.local)
+    if(history.length){
+      assert.match(result.answer,/16 January 2027.*31 January 2027/)
+      assert.match(result.answer,/Semester 5/)
+      assert.deepEqual(result.hits.map(h=>h[0]),['calendar','exam','notice'])
+    }
+    history.push({question,answer:result.answer})
+  }
+  for(const input of ['I was absent','6th sem','I was detained','MSE1','previous year']){
+    assert.doesNotMatch(ask(input,'all',history).answer,/31 January 2027/)
+  }
+  assert.match(ask('when is my regular exam, BTech 3rd year?').answer,/14 Dec 2026.*28 Dec 2026/)
+  assert.match(ask('date').answer,/Which date/)
+})

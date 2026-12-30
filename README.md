@@ -59,15 +59,27 @@ The public crawler follows [the IT category](http://moodle.kiet.edu/moodle/cours
 
 The public student conduct answer uses a manually reviewed summary of Appendix A, item 29 in the [2026–27 policy](https://www.kiet.edu/assets/docs/governance/Student%20Discipline%20Policy.pdf#page=5). Review this entry in build.py and search.js when KIET changes that policy.
 
+## PostgreSQL chat storage
+
+Run `npm ci --prefix mentor` first. On Windows with PostgreSQL 18 installed, run `node mentor/local-postgres.js` once, then `node mentor/server.js`. Set `KIET_PG_BIN` to the PostgreSQL bin directory if installed elsewhere. The helper creates a separate loopback cluster on port 55438 in ignored `pgdata/`, an app role and the `mentor_chats` database. The server starts the cluster if needed. Protect the database directory, administrator password file and `mentor/.env`. To use your own PostgreSQL database instead, set `KIET_DATABASE_URL` in that file and leave `KIET_LOCAL_PG` unset. The app needs schema creation permissions. Without a database configuration, browser storage remains available.
+
+Run `node --test mentor/history.test.js` against the running PostgreSQL-enabled server to check persistence, isolation and deletion with disposable sessions.
+
+The history API imports previously saved localhost conversations once on first access. It uses an HTTP-only browser cookie to separate histories. Clearing that cookie loses access to the data without deleting it. Delete chats using the sidebar before clearing cookies. The app uses no student accounts. Keep it on localhost. Anyone with access to this profile or database may read its saved conversations. The history endpoint never receives temporary turns. The AI endpoint handles temporary requests without saving them.
+
+## Exam dates
+
+For an eligible recent FF, the mentor combines [KIET's vacation-exam timing rule](https://www.kiet.edu/academics/examinations/) and the [autonomous calendar](https://www.kiet.edu/academics/academic-calendar/). It shows a conditional window for the 2026–27 odd semester, not an individual paper appointment. Refresh the indexed documents and review the semester mapping when a new calendar is published.
+
 ## Conversations
 
-Gemini is selected automatically when configured. Switch to Local search to keep questions on this device. Chats and citations are stored in browser local storage. Anyone using the same browser profile can see saved chats. Use Temporary chat to avoid saving a thread. Temporary chat alone does not turn off Gemini. Private course libraries are always temporary and offline. Use the sidebar to reopen, search or delete conversations. Enter sends and Shift+Enter inserts a line break.
+Gemini is selected automatically when configured. Switch to Local search to keep questions on this device. The local Node server saves normal chat questions, answers and sources in PostgreSQL when configured. The offline file uses browser storage. Anyone using the same browser profile can see saved chats. Use Temporary chat to avoid saving a thread. Temporary chat alone does not turn off Gemini. Private course libraries are always temporary and offline. Use the sidebar to reopen, search or delete conversations. Enter sends and Shift+Enter inserts a line break.
 
 After editing the interface or retrieval code, run `node mentor/render.js` with an existing index to regenerate the page. Restart the Node server if server or retrieval code changed.
 
 ## Personal guidance
 
-Use **Talk it through** to open a temporary thread, or ask directly in a normal chat. Temporary chats are excluded from browser history. Gemini still receives the question and recent AI context unless you choose Local search. Ordinary chats are saved in this browser. Avoid including identifying details.
+Use **Talk it through** to open a temporary thread, or ask directly in a normal chat. Temporary chats are excluded from browser history. Gemini still receives the question and recent AI context unless you choose Local search. Ordinary chats are saved and accessible from this browser profile. Avoid including identifying details.
 
 Guidance can use general advice without academic citations. The mentor displays selected [counselling](https://www.kiet.edu/student-welfare/counselling-support/), [anti-ragging](https://www.kiet.edu/student-welfare/anti-ragging/) and [student grievance](https://www.kiet.edu/academics/student-grievance-redressal/) links separately. Recognized immediate danger and self-harm signals use an immediate local response. Keyword matching can miss or misinterpret risk. This is not a monitored service, and it cannot contact anyone on a student's behalf. For immediate danger in India call 112.
 

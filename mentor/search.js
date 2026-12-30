@@ -82,9 +82,100 @@ function createMentor({rows,urls,verified,vectors,private:localOnly}) {
     return {support:kind,local,hits,answer}
   }
 
+  // Dates are calculated from the indexed calendar and the exam cell's rule.
+  // Preserve short clarifications, including those from chats saved by older builds.
+  const calendar=rows.filter(r=>r[0]==='cal1').map(r=>r[2]).join(' ')
+  const examURL='https://www.kiet.edu/academics/examinations/'
+  const exams=rows.filter(r=>r[3]===examURL).map(r=>r[2]).join(' ')
+  function schedule(question,history,scope){
+    const normalize=s=>s.toLowerCase().replace(/\b(?:eam|exm|exma|examms)\b/g,'exam')
+    const q=normalize(question)
+    const timing=/\b(date[s]?|when|schedule|time ?table|kab|which day|how soon|how many days|happen|held|time frame|by what day|exact day|date ?sheet)\b/
+    const failed=/\b(failed|fail|failing|flunked|ff|backlogs?|back paper|supplementary|re[- ]?exam\w*|retake|vacation exam\w*|carry[- ]?over|repeat exam)\b/
+    const test=/\b(exams?|examinations?|ese|mse[12]?|end sem\w*|mid sem\w*|results?|paper|back)\b/
+    const detail=/\b(b\.?\s?tech|[1-8](?:st|nd|rd|th)?\s*(?:year|yr|sem\w*)|(?:first|second|third|fourth|fifth|sixth|final)\s+(?:year|yr|sem\w*)|sem\w* ?[1-8]|autonomous|university|batch|intake|20[2-3]\d|cse|ece|csit|theory|practical|ab|dt|ufm|absent|detained|missed)\b/
+    const unrelated=/\b(placement|admission|library|holiday|fees?|cost|scholarship|attendance|faculty|internship|registration deadline|passing marks|last date to apply|form date|application deadline)\b/
+    if(unrelated.test(q)||(!timing.test(q)&&!detail.test(q)&&!failed.test(q)&&!test.test(q)))return
+    const messages=[q]
+    for(const turn of history.slice(-4).reverse()){
+      const prev=normalize(turn.question)
+      if(turn.support||unrelated.test(prev)||!(failed.test(prev)||test.test(prev)||timing.test(prev)||detail.test(prev)))break
+      messages.unshift(prev)
+    }
+    const text=messages.join(' ')
+    const retake=failed.test(text)||/\bback\b/.test(text)
+    const needsDate=timing.test(text)
+    if(!test.test(text)&&!retake){
+      if(/^date[?!. ]*$/.test(q))return {schedule:true,local:true,hits:[],answer:'Which date do you need? For an exam, tell me your programme, semester and whether it’s a regular paper or a re-exam.'}
+      return
+    }
+    if(!needsDate&&!(retake&&(detail.test(text)||/failed.*exam|failed.*paper/.test(text))))return
+    const hits=[]
+    const result=answer=>({answer,hits,schedule:true,local:true})
+    const links=()=>hits.push(['notice','KIET circulars & notices','Check for the latest Controller of Examinations notice.','https://www.kiet.edu/academics/circulars-notices/'])
+    const btech=/\bb\.?\s?tech\b/.test(text)
+    const year3=/\b(?:3rd|3|third)\s*(?:year|yr)\b/.test(text)
+    const year2=/\b(?:2nd|2|second)\s*(?:year|yr)\b/.test(text)
+    const sem5=/\b(5th|fifth)\s*sem\w*|sem\w* ?5\b/.test(text)
+    const sem3=/\b(3rd|third)\s*sem\w*|sem\w* ?3\b/.test(text)
+    const excluded=/\b(mba|mca|m\.?\s?tech|pharm\w*|aktu|affiliated|university|deemed|even sem\w*|(?:first|fourth|final|1st|4th)\s*(?:year|yr)|(?:first|second|fourth|sixth|seventh|eighth|[124678](?:st|nd|th)?)\s*sem\w*|sem\w* ?[124678]|20(?:2[0-5]|2[7-9])[-/]\d+|2026 intake|batch 2026)\b/.test(text)||scope==='ord1'
+    if(excluded){
+      links()
+      return result('I can’t confirm an exam date for that batch or semester from this schedule. Check the latest exam-cell date sheet for your programme and paper code. [1]')
+    }
+    if(/\b(ab|dt|ufm|absent|detained|older|previous year|carry[- ]?over|missed)\b/.test(text)){
+      hits.push(['exam','KIET examinations · Eligibility','Absent, detained and unfair-means cases have separate requirements.',examURL])
+      links()
+      return result('I can’t confirm a date for this case. The vacation exam window applies only to eligible FF grades from the most recent end-semester exam. [1] Check your course code in the relevant exam notice. [2]')
+    }
+    const mid=/\b(mse[12]?|mid[- ]?sem\w*|midterm|internal)\b/.test(text)
+    if(mid&&retake){links();return result('The vacation exam rule covers end-semester failures. I couldn’t verify a mid-semester retest date. Check the exam notice or ask your department. [1]')}
+    if(!btech||!(year3||year2||sem5||sem3)){
+      if(retake&&/within 15 days of the result announcement/i.test(exams)){
+        hits.push(['exam','KIET examinations · Vacation Exam','The 15-day rule covers eligible FF grades in the most recent autonomous end-semester exam.',examURL])
+        return result('If this is an FF in your latest autonomous end-semester exam, KIET schedules the vacation exam within 15 days of results. [1] What’s your programme and semester or year?')
+      }
+      return result('Which programme and semester are you in, and do you mean the regular exam or a re-exam?')
+    }
+    const semester=sem5?5:sem3?3:year3?5:3
+    const label='B.Tech Semester '+semester+' · Autonomous · Odd 2026–27'
+    if(!calendar.includes('3rd and 5th Sem')||!calendar.includes('2026-27')||!urls['cal1.pdf']){
+      links();return result('I couldn’t verify the current calendar. Please check the exam-cell date sheet. [1]')
+    }
+    const format=d=>d.toLocaleDateString('en-GB',{timeZone:'UTC',day:'numeric',month:'long',year:'numeric'})
+    const match=calendar.match(/Result Publication by COE\s*-+>\s*(\d+)(?:st|nd|rd|th)\s+([A-Za-z]+)'(\d{4})/)
+    const published=match&&new Date(match[1]+' '+match[2]+' '+match[3]+' 00:00:00 UTC')
+    const rule=exams.match(/within (\d+) days of the result announcement/i)
+    if(!published||!Number.isFinite(+published)||!rule||!exams.includes('only FF grades')){
+      links();return result('I couldn’t verify the result date and vacation-exam rule together. Check the current exam notice. [1]')
+    }
+    const dates=format(published)
+    const due=format(new Date(+published+Number(rule[1])*86400000))
+    const doc=info=>hits.push(['calendar','Academic calendar · Years 2 & 3 · 2026–27 (PDF)',info,urls['cal1.pdf']+'#page=1'])
+    const regular=/\b(regular|original|main exam)\b/.test(q)
+    if(!retake||regular||/result (date|out)|when.*results?/.test(q)){
+      const results=/\bresults?\b/.test(q)
+      const event=mid?(/mse ?1/.test(text)?'MSE1 Examination Central Level':/mse ?2/.test(text)?'MSE2-Pen Paper Exam) Central Level':null):'End Semester Examination (ESE)'
+      const entry=event&&calendar.includes(event)&&calendar.split(event)[1].slice(0,80)
+      const window=entry&&entry.match(/(\d+)(?:st|nd|rd|th)\s+([A-Za-z]+)'(\d{4}) to (\d+)(?:st|nd|rd|th)\s+([A-Za-z]+)'(\d{4})/)
+      if(!results&&(!window||/practical|make[- ]?up/.test(text))){
+        links();return result('I couldn’t verify that exam window. Check the paper-specific notice. [1]')
+      }
+      const range=results?'':window[1]+' '+window[2]+' '+window[3]+' – '+window[4]+' '+window[5]+' '+window[6]
+      doc(results?'Scheduled result publication: '+dates:'Scheduled exam window: '+range)
+      return result('**'+(results?'Results scheduled for '+dates:'Regular exam window: '+range)+'** [1]\n\n'+label+'. '+(results?'':'Check the date sheet for the individual paper.'))
+    }
+    doc('Scheduled publication of results for semesters 3 and 5: '+dates+'.')
+    hits.push(['exam','KIET examinations · Vacation Exam','Eligible FF grades from the latest end-semester exam qualify for a vacation exam within '+rule[1]+' days of the actual result announcement.',examURL])
+    links()
+    return result('**Estimated re-exam window: after '+dates+' and by '+due+'.** [1] [2]\n\nThis assumes '+label+' and an eligible FF grade. KIET schedules the vacation exam within '+rule[1]+' days of results. If results move, the window moves too.\n\nI couldn’t verify your exact paper date. Check the exam-cell notice for your course code and registration deadline. [3]')
+  }
+
   return function ask(question,scope='all',history=[]){
     const advice=!localOnly&&support(question,history)
-    if(advice)return advice
+    if(advice&&advice.support!=='general')return advice
+    const dates=!localOnly&&schedule(question,history,scope)
+    if(dates||advice)return dates||advice
     const current=lookup(question,scope)
     if(history.at(-1)?.support)return current
     if(current.local||!history.length)return current

@@ -57,6 +57,8 @@ async function generate(question,scope,request=fetch,history=[]) {
 }
 if(require.main===module){
  const host='127.0.0.1:8765'
+ if(process.env.KIET_LOCAL_PG==='1')require('./local-postgres')()
+ const historyAPI=process.env.KIET_DATABASE_URL&&require('./history')(process.env.KIET_DATABASE_URL)
  http.createServer(async(req,res)=>{
    const json=x=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(x))}
    if(req.headers.host!==host){res.writeHead(403);return res.end()}
@@ -64,7 +66,8 @@ if(require.main===module){
      res.setHeader('Content-Type','text/html; charset=utf-8')
      return fs.createReadStream(__dirname+'/../frontend/public/mentor.html').pipe(res)
    }
-   if(req.url==='/config')return json({ai:provider()})
+   if(req.url==='/config')return json({ai:provider(),postgres:!!historyAPI})
+   if(req.url==='/history'&&historyAPI)return historyAPI(req,res,json)
    if(req.url==='/ask'&&req.method==='POST'&&req.headers.origin==='http://'+host&&req.headers['content-type']==='application/json'&&provider()){
      try{
        let body=''
