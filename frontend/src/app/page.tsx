@@ -1,21 +1,21 @@
 import React from 'react';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { redirect } from 'next/navigation';
+
+export const dynamic = 'force-dynamic';
 
 export default function Home() {
+  if (existsSync(join(process.cwd(), 'public', 'mentor.html'))) {
+    redirect('/mentor.html');
+  }
   return (
-    <main style={{ padding: '2rem', maxWidth: '800px', margin: '0 auto' }}>
-      <h1>AI-Powered Student Academic Advisor</h1>
-      <p>
-        Plan your courses, track degree progress, and get answers to academic questions
-        grounded in curriculum rules.
-      </p>
-      <div style={{ marginTop: '1.5rem', padding: '1rem', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
-        <h3>Subsystem Status</h3>
-        <ul>
-          <li><strong>Recommendation Engine:</strong> Ready (Deterministic, rules-based)</li>
-          <li><strong>Progress Tracker:</strong> Ready (Enrollment source of truth)</li>
-          <li><strong>Chat Layer:</strong> Ready (RAG + LangGraph, read-only DB role)</li>
-        </ul>
-      </div>
+    <main style={{maxWidth: 680, margin: '12vh auto', padding: 24}}>
+      <h1>KIET Mentor</h1>
+      <p>Build the public knowledge base once from the repository root.</p>
+      <pre>python -m pip install -r mentor/requirements.txt</pre>
+      <pre>python mentor/build.py</pre>
+      <p>Restart the frontend after building. See the README for offline and AI options.</p>
     </main>
   );
 }

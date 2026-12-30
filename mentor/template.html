@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KIET • Student mentor</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f6f0;color:#1b3630;font:16px/1.6 system-ui,sans-serif}header,main{width:min(950px,92%);margin:auto}header,.bar,form,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{padding:25px 0;border-bottom:1px solid #d9ded6}header strong{font-size:20px;letter-spacing:-.6px}small,.note{color:#566d66;font-size:13px}header small{margin-left:auto}svg{background:#125545;border-radius:11px}main{padding:6vh 0 50px}h1{font:normal clamp(38px,6vw,64px)/1.05 Georgia;letter-spacing:-.04em;margin:15px 0 30px}.tag{font:bold 11px system-ui;letter-spacing:2px;text-transform:uppercase;color:#24705a}button,select,input{font:inherit;color:inherit}button,select{cursor:pointer;border:1px solid #ccd5cb;background:transparent;border-radius:24px;padding:8px 14px;font-size:14px}button:hover{background:#e1eade}form{background:white;border:1px solid #c8d3c9;padding:10px;border-radius:18px;box-shadow:0 8px 24px #21433109}input[type=search]{border:none;flex:1;min-width:140px;padding:11px;font-size:17px}form button{background:#145b49;color:white;border:none;padding:13px 24px;border-radius:12px;font-weight:bold}form button:hover{background:#0d4436}nav{margin:17px 0 30px;gap:7px}.bar{justify-content:space-between;margin:14px 0}.bar label{font-size:14px}section{margin-top:32px}article{padding:18px 22px;background:white;border-radius:14px;margin:10px 0;border:1px solid #dfe5dc;overflow-wrap:anywhere}a{color:#12634e;font-weight:600;text-underline-offset:4px}article p{margin:8px 0 0}h2{font:normal 30px Georgia;margin:0 0 10px}#answer{background:#e2ecdf;border-radius:16px;padding:24px;margin-bottom:24px;white-space:pre-line}footer{margin-top:40px;border-top:1px solid #d8dfd5;padding-top:20px}footer a{margin-right:16px}details{margin:15px 0}summary{cursor:pointer} [hidden]{display:none!important}
+</style>
+<header><svg width="42" height="42" viewBox="0 0 42 42" aria-hidden="true"><path d="M8 12 Q16 11 21 16 Q26 11 34 12 V29 Q26 28 21 32 Q16 28 8 29 Z M21 16V32" fill="none" stroke="#efffc5" stroke-width="2"/></svg><strong>KIET Mentor</strong><small>Independent student guide</small></header>
+<main><div class="tag">Academics & campus life</div><h1>What do you want to know?</h1>
+<form><input id="q" type="search" required maxlength="350" placeholder="Ask about a rule, course or faculty member…" aria-label="Question"><button>Ask ↗</button></form>
+<div class="bar"><label>Rules &nbsp;<select id="scope"><option value="all">Compare both ordinances</option><option value="ord0">Autonomous V1.2</option><option value="ord1">University · 2026 onward</option></select></label><label id="aiToggle" hidden><input type="checkbox" id="ai"> Summarize with OpenAI</label><small id="status"></small></div>
+<nav><button>Back criteria</button><button>Who heads CSE?</button><button>Attendance for exams</button><button>Who teaches DBMS?</button><button>Vacation exam</button><button>Library hours</button></nav>
+<section aria-live="polite" id="result"></section>
+<footer class="note"><div id="stats"></div>
+<details><summary>Sources and limitations</summary>Public snapshots can include older courses. Confirm deadlines, grades and exceptions with your department. Moodle links use HTTP. Avoid entering credentials over HTTP. No private student records are indexed. Optional AI sends your question and matching passages to OpenAI. Leave personal details out.</details>
+<a href="https://www.kiet.edu/academics/ordinance/">Ordinances ↗</a><a href="https://www.kiet.edu/academics/faculty/">Directory ↗</a><a href="https://www.kiet.edu/academics/academic-calendar/">Calendars ↗</a><a href="https://www.kiet.edu/academics/circulars-notices/">Notices ↗</a></footer></main>
+<script>
+/*ENGINE*/
+const data=/*DATA*/,ask=createMentor(data),el=id=>document.getElementById(id)
+const count=t=>data.rows.filter(r=>r[0]===t).length
+el('stats').textContent=[count('faculty')+' faculty listings',count('course')+' Moodle courses',count('folder')+' categories',Object.keys(data.urls).filter(x=>x.endsWith('.pdf')).length+' PDF sources','Built '+data.date].join('  ·  ')
+el('status').textContent='Local search'
+if(location.protocol==='http:'&&location.port==='8765')fetch('/config').then(r=>r.json()).then(c=>el('aiToggle').hidden=!c.ai).catch(()=>{})
+let version=0
+function node(parent,tag,text){
+ const n=document.createElement(tag);n.textContent=text;parent.append(n);return n
+}
+async function run(){
+ const question=el('q').value.trim(),scope=el('scope').value,parent=el('result'),id=++version
+ if(!question)return
+ const {answer,hits}=ask(question,scope)
+ parent.replaceChildren()
+ const box=node(parent,'div',answer);box.id='answer'
+ if(!hits.length)return
+ node(parent,'h2','Sources')
+ hits.forEach(([kind,title,body,url],i)=>{
+   const card=node(parent,'article','')
+   const link=node(card,'a','['+(i+1)+'] '+title+' ↗')
+   link.href=url;link.target='_blank';link.rel='noopener noreferrer'
+   node(card,'p',body)
+ })
+ el('status').textContent='Local search'
+ if(!el('ai').checked)return
+ el('status').textContent='Summarizing…'
+ try{
+   const r=await fetch('/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question,scope})})
+   const j=await r.json()
+   if(id!==version)return
+   if(!j.answer)throw Error()
+   box.textContent=j.answer;el('status').textContent='AI summary · check citations'
+ }catch{if(id===version)el('status').textContent='AI unavailable · local search'}
+}
+document.querySelector('form').onsubmit=e=>{e.preventDefault();run()}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{el('q').value=b.textContent;run()})
+el('scope').onchange=el('ai').onchange=run
+</script></html>

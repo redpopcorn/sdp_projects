@@ -1,0 +1,112 @@
+function createMentor({rows,urls,verified}) {
+  const stop = new Set('a an the and or of at in from on to is are were was with can my i do does how why when where what which who about for tell me please give show kiet college students student ka ke ki hai kya hain me kab kitna kitni batao sir maam dr mr ms prof'.split(' '))
+  const words = s => [...new Set(s.toLowerCase().replace(/\bheads\b/g,'head').replace(/([bm])\.\s*(tech|sc|pharm)/g,'$1$2')
+    .replace(/computer science (?:and |& )?engineering/g,'cse').replace(/information technology/g,'informationtechnology')
+    .replace(/\bIT\b/gi,'informationtechnology').replace(/ai\s*&?\s*ml/g,'aiml')
+    .replace(/\b(?:teachers?|professors?|faculties)\b/g,'faculty').replace(/database management systems?/g,'dbms')
+    .replace(/data structures?/g,'dsa').replace(/\bexams?\b/g,'examination')
+    .match(/[a-z0-9]+/g)?.filter(w=>!stop.has(w)) || [])]
+  const counts=new Map()
+  const index=rows.map(([type,title,body])=>{
+    const terms=words(title+' '+body+' '+type)
+    for(const t of terms) counts.set(t,(counts.get(t)||0)+1)
+    return terms
+  })
+  const policy={
+    sgpa:[
+      [29,'Multiply each course’s credits by its grade points. Add those products, then divide by total semester credits. For example, 3 credits at 8 and 2 credits at 7 give 38 ÷ 5 = 7.6.'],
+      [31,'SGPA is a credit-weighted semester average. Divide the sum of credits × grade points by the sum of semester credits.']],
+    back:[
+      [29,'FF (failed evaluation) and AB (absent from the end-semester exam) count as backlogs. FF requires a re-exam. DT means detention.'],
+      [30,'F (failed evaluation) and AB (absent from the end-semester exam) count as backlogs. F requires a re-exam. DT means detention.']],
+    pass:[
+      [27,'B.Tech, MBA and MCA theory or blended courses require both 30% in the end-semester exam and 40% overall. Labs and projects require 50% overall. M.Tech theory requires 40% in the final and 50% overall. See §15 for other assessments.'],
+      [28,'Absolute grading requires 50% overall, including internal and end-semester marks. It covers PG courses, practicals and projects, among others. For relative grading, the passing band depends on class performance.']],
+    attendance:[
+      [22,'Attendance is checked per course. MSE 1 requires 70%, MSE 2 and the end-semester exam require 75%. If there is only one mid-semester exam, it requires 75%.'],
+      [17,'The standard is 75% per course for mid-semester and end-semester exams. An approved relaxation has conditions. Ask your department before relying on it.']],
+    retake:[
+      [32,'Vacation exams cover FF from the immediately preceding end-semester exam. Apply during the announced window. An unfair-means FF is excluded for that session. AB and detention fall outside this route.'],
+      [33,'Vacation exams cover F from the immediately preceding end-semester exam. Apply during the announced window. An unfair-means F is excluded for that session. The maximum vacation exam grade is B+.']]
+  }
+  return function ask(question,scope='all'){
+    const q=question.toLowerCase(), terms=words(question)
+    const none={answer:'I couldn’t verify that. Try a faculty name, course code or topic with your programme and admission year. For individual results, contact the exam cell.',hits:[]}
+    let cohort=scope
+    if (/university|deemed|(?:batch|intake|admitted in) 202[6-9]/.test(q)) cohort='ord1'
+    else if (/autonomous|(?:batch|intake|admitted in) 202[45]/.test(q)) cohort='ord0'
+    if(verified.includes('hand0')&&/library|krc/.test(q)&&/hours|timing|open|close|time/.test(q)){
+      const hit=rows.find(r=>r[0]==='hand0'&&r[3].endsWith('#page=79')&&r[2].includes('Library 9:00'))
+      if(hit)return {answer:'The 2025 manual lists library hours as 9 am–8 pm on working days and 9 am–5 pm on holidays or non-academic days. Check the library notice for changes.',hits:[hit]}
+    }
+    const topic=/sgpa/.test(q)&&!/cgpa/.test(q)?'sgpa':/vacation|re[- ]?exam|retake|clear.*back/.test(q)?'retake':
+      /attendance|attendence/.test(q)?'attendance':
+      /\b(back(s|log[s]?)?|supply|ff|ab|fail(ed)?|kt)\b/.test(q)?'back':
+      /\b(pass(ing)?|cutoff|minimum marks)\b/.test(q)?'pass':''
+    if(topic && !/promotion|promoted|carry over|summer|form date|fees?|scholarship|placement|hostel|medical|deadline|grace|condonation/.test(q)){
+      if(!(cohort==='all'?['ord0','ord1']:[cohort]).every(k=>verified.includes(k)))
+        return {...none,answer:'A rulebook is missing or changed. Check the official ordinances before using a cutoff.'}
+      if(/pharm|ph\.?d|aktu|affiliated|202[0-3]/.test(q))return {...none,answer:'These quick rules do not cover that programme or batch. Check with your programme office before applying a cutoff.'}
+      const hits=[]
+      for(const [i,key] of ['ord0','ord1'].entries()){
+        if(cohort!=='all'&&key!==cohort)continue
+        for(const t of topic==='back'?['back','pass']:[topic]){
+          const [p,text]=policy[t][i]
+          if(rows.some(r=>r[0]===key&&r[3].endsWith('#page='+p)))
+            hits.push([key,(i?'University · 2026 intake onward':'Autonomous · V1.2')+' · PDF '+p,text,urls[key+'.pdf']+'#page='+p])
+        }
+      }
+      return hits.length?{answer:cohort==='all'?'Check which ordinance applies to your admission batch. The rules differ.':'Use these rules only if your programme follows the selected ordinance. Confirm individual eligibility with the exam cell.',hits}:none
+    }
+    if(!terms.length)return none
+    const teach=/teach|taught|teaching|instructor|moodle|course code/.test(q)
+    const faculty=!teach&&/faculty|professor|dean|head|hod|teacher|\bdr\b/.test(q)
+    const tokens=terms.filter(t=>!['get','apply','find','faculty','teaches','teach','teaching','taught','moodle','instructor','course','code','list','name','details','criterion','criteria','rules','rule','hod','batch','university','autonomous'].includes(t))
+    if(faculty&&!tokens.length)return {...none,answer:'Which department or faculty member? Try “CSE faculty” or enter a name.'}
+    const ranked=[]
+    rows.forEach((r,i)=>{
+      const [type]=r
+      if(cohort!=='all'&&['ord0','ord1'].includes(type)&&type!==cohort)return
+      if(faculty&&type!=='faculty'||teach&&!['course','folder'].includes(type))return
+      if(!tokens.length&&!teach&&!faculty)return
+      const matched=tokens.filter(t=>index[i].includes(t))
+      if(matched.length<Math.ceil(tokens.length*.55))return
+      let score=matched.reduce((a,t)=>a+Math.log(1+rows.length/counts.get(t)),0)
+      score/=1+index[i].length/160
+      if(type==='course'&&teach){
+        score+=2
+        if(/\b(dr|prof|mr|ms)\b/i.test(r[1]))score+=2
+        if(/do not use/i.test(r[2]))return
+        const year=r[2].match(/202[0-9]/)
+        if(year)score+=(Number(year[0])-2020)*.7
+      }
+      if(r[2].includes('........'))score*=.1
+      if(type==='faculty'&&r[1].toLowerCase()===tokens[0])score+=2
+      if(type==='faculty'&&/head|hod|dean/.test(q)&&/head|dean/i.test(r[2]))score+=4
+      if(type.startsWith('ord')&&/credit|grade|cgpa|sgpa|promotion|semester|detention/.test(q))score+=2
+      ranked.push([score,r])
+    })
+    ranked.sort((a,b)=>b[0]-a[0])
+    const hits=[],seen=new Set()
+    for(const [,r] of ranked){
+      const id=r[0]==='faculty'?r[1]+r[2]:r[3]
+      if(!seen.has(id))hits.push(r)
+      seen.add(id)
+      if(hits.length===8)break
+    }
+    if(!hits.length)return none
+    const [type,label,body]=hits[0]
+    let answer
+    if(type==='faculty'&&/head|hod|dean/.test(q))answer='KIET lists roles by programme and year. '+hits.filter(r=>/head|dean/i.test(r[2])&&r[1]===label).map(r=>r[2]).join('. ')
+    else if(type==='faculty')answer=label+' lists '+body+'. Check the linked directory for the full team.'
+    else if(['course','folder'].includes(type))answer='Moodle lists “'+body+'” under '+label+'. A folder name alone cannot confirm your current instructor. Check the term and section.'
+    else {
+      const sentences=body.split(/(?<=[.?])\s+|[●•]/).filter(s=>s.length>24)
+      const relevance=s=>tokens.filter(t=>words(s).includes(t)).length
+      const best=sentences.sort((a,b)=>relevance(b)-relevance(a))[0]||body
+      answer='Closest passage in '+label+' — '+best.slice(0,360)+(best.length>360?'…':'')
+    }
+    return {answer,hits}
+  }
+}
+if(typeof module!=='undefined')module.exports=createMentor

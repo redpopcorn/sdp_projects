@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import React from 'react';
 
 export const metadata: Metadata = {
-  title: 'AI Academic Advisor',
-  description: 'AI-Powered Student Academic Advisor',
+  title: 'KIET Mentor',
+  description: 'KIET course, faculty and academic policy search',
 };
 
 export default function RootLayout({

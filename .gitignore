@@ -44,3 +44,7 @@ Thumbs.db
 # Docker volumes / scratch
 scratch/
 pgdata/
+mentor/cache/
+mentor/index.json
+mentor/__pycache__/
+frontend/public/mentor.html

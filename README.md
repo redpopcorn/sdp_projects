@@ -1,84 +1,41 @@
-# AI-Powered Student Academic Advisor
+# KIET Mentor
 
-An AI-assisted advising system that helps students plan course selections, track degree progress, and get answers to academic questions — while keeping enrollment records and requirement rules as deterministic, auditable data the AI can read but never silently modify.
+Ask about backlogs, exam attendance, course listings, faculty roles and campus services. Each result links to the relevant PDF page, faculty directory or public Moodle listing. This is an independent student project.
 
-## Problem & Scope
+## Quick start
 
-Students juggle prerequisites, credit requirements, and semester planning largely through manual lookup or one-off conversations with human advisors. This project provides:
+Use Python 3.11+ and Node 20+. From the repository root, run the following in a Python virtual environment.
 
-- **Conversational Q&A** over course/curriculum data (RAG-based)
-- **Course recommendations** based on a student's program, completed courses, and prerequisites
-- **Progress tracking** against degree requirements
-
-### Explicitly Out of Scope
-- The system does **not** auto-enroll students — chat can suggest, but enrollment changes go through validated, non-AI endpoints.
-- No CQRS, event sourcing, or microservices — the project doesn't operate at a scale that justifies the complexity.
-- Not a replacement for a human advisor on exception cases (e.g., waivers, appeals).
-
-## Architecture
-
-Three subsystems, kept deliberately separate because each has a different correctness requirement:
-
-```
-┌─────────────────┐     ┌───────────────────────┐     ┌──────────────────┐
-│   Chat Layer     │     │  Recommendation Engine │     │ Progress Tracker │
-│ (LangGraph +     │────▶│  (deterministic rules,  │────▶│ (Enrollment =    │
-│  OpenAI API,     │ read│   testable, no LLM)     │ read│  source of truth)│
-│  RAG over course │ only│                         │ only│                  │
-│  data)           │     │                         │     │                  │
-└─────────────────┘     └───────────────────────┘     └──────────────────┘
-        │                          │                            │
-        └──────────────┬───────────┴────────────────────────────┘
-                        ▼
-              PostgreSQL (source of truth) + Redis (session/context cache)
+```sh
+python -m pip install -r mentor/requirements.txt
+python mentor/build.py
+node --test mentor/test.js
+node mentor/server.js
 ```
 
-The chat layer can **read** from the recommendation engine and progress tracker to ground its answers, but writes to `Enrollment` only happen through the standard API layer — never directly from a model completion. This boundary is the main design decision in this project: it means a hallucinated or incorrect LLM response can mislead a student in conversation, but it can never corrupt their actual academic record.
+Open [the mentor](http://127.0.0.1:8765). The first build takes several minutes and requires access to both public Moodle hosts. Generated files stay local. For offline use, open `frontend/public/mentor.html` directly. To rebuild from a previous crawl, run `python mentor/build.py --offline`. The original Next frontend also serves this generated file after a build with `npm ci` and `npm run dev:frontend`.
 
-## Design Principles Applied
+The local Node server enables optional AI summaries if you set `OPENAI_API_KEY` in its environment before starting. The default model is `gpt-4o-mini` and can be overridden with `OPENAI_MODEL`. Tick the OpenAI checkbox to send a question and the selected passages to the provider. API billing may apply. Keep credentials and student identifiers out of questions. The offline page works without an account or a key.
 
-| Principle | Where | Why it matters here |
-|---|---|---|
-| **Single Responsibility** | `ChatOrchestrator`, `RecommendationEngine`, `ProgressTracker` are separate services | Degree-requirement rules change every semester; chat/RAG logic changes independently. Coupling them would mean every curriculum update risks breaking chat. |
-| **Dependency Inversion** | `RecommendationEngine` depends on a `CourseRepository` interface, not directly on Postgres | Lets recommendation logic be unit-tested without a live DB or LLM call, and lets the LLM provider be swapped without touching business rules. |
-| **Open/Closed** | Prerequisite/degree rules are stored as data (rows), not hardcoded conditionals | Adding a new program or changing a prerequisite shouldn't require modifying and redeploying code. |
+## What to ask
 
-**Deliberately not applied:** design patterns like Strategy or Observer, and architectural styles like CQRS — none are justified at this project's scope, and forcing them in would be complexity for its own sake rather than a response to an actual problem.
+- “What is the back criterion?” Compare the two ordinances or select your regulation.
+- “Who heads CSE?” Check the year and programme for each role.
+- “Who teaches DBMS?” Match course titles and inspect the term, section and folder.
+- “Library hours” or “How is SGPA calculated?”
 
-## Data Model (core entities)
+## Sources and coverage
 
-```
-Student          — id, name, program_id, enrollment_year, current_semester
-Program          — id, name, total_credits_required, duration_semesters
-Course           — id, code, name, credits, department
-CourseRequirement— course_id, program_id (nullable = applies to all programs),
-                    required (bool), prerequisite_course_ids[]
-Enrollment       — student_id, course_id, semester, status, grade   (source of truth)
-ChatSession      — id, student_id, created_at
-ChatMessage      — session_id, role, content, retrieved_context_refs[]
-```
+The initial build contained 588 course listings, 788 categories, 603 faculty listings and 12 PDFs. Directory entries may repeat across programmes. Counts change on refresh.
 
-## Tech Stack
+- [KIET LMS](http://lms.kiet.edu/moodle/) and [IT Moodle](http://moodle.kiet.edu/moodle/) publish anonymous catalogues over HTTP. Treat them as unverified discovery sources. Never enter credentials over HTTP. The crawler follows public category links only, respects robots rules and pauses between requests. It stops at 150 pages per host by default. Some categories, pagination, login-only material and private records are outside this snapshot.
+- [Faculty](https://www.kiet.edu/academics/faculty/), [regulations](https://www.kiet.edu/academics/ordinance/), [calendars](https://www.kiet.edu/academics/academic-calendar/), [student manual](https://www.kiet.edu/student-welfare/student-handbook/) and [course booklets](https://www.kiet.edu/academics/curriculum-structure/) are pinned in `mentor/sources.json`. The first build skipped broken links for MSc and pharmaceutical quality assurance directories, MCA years I and II, and ME year II. Only KIET-hosted directories are included.
+- The 2025 manual can be outdated. PDF tables, scanned pages and unusual fonts can lose layout or characters. Check the original and [new notices](https://www.kiet.edu/academics/circulars-notices/) for dates and decisions. The two quick-rule sets do not establish eligibility for affiliated or pharmacy cohorts.
 
-| Layer | Choice | Reason |
-|---|---|---|
-| Backend | Node.js, Express, TypeScript | Type safety for business-rule code (recommendations, requirements) |
-| Database | PostgreSQL | Relational integrity for enrollment/requirement data |
-| Cache | Redis | Chat session state and retrieved-context caching |
-| Frontend | React, Next.js | Student-facing dashboard and chat UI |
-| AI/RAG | LangChain, LangGraph, OpenAI API | Orchestration and retrieval over course/curriculum data |
+## How it works
 
-## Setup
+`mentor/moodle.py` collects public metadata. `mentor/build.py` extracts faculty rows and overlapping page-level passages, then builds a local index and a standalone HTML page. The site renders source text as plain text. The browser and server share `mentor/search.js`, which normalizes common abbreviations, scores rare terms and filters by intent and regulation. The local mode returns reviewed rule explanations or extractive answers. The optional generation step retrieves up to eight passages server-side and asks for numbered citations. Invalid citation numbers and provider errors fall back to local results. Citation checks cannot guarantee factual accuracy.
 
-```bash
-git clone <repo-url>
-cd student-academic-advisor
-npm install
-cp .env.example .env   # add DB, Redis, OpenAI credentials
-npm run migrate
-npm run dev
-```
+To update, check the linked KIET pages for replacement documents, edit the source manifest, run the build and inspect warnings. Failed fetches may retain a previous cached copy. A changed ordinance or manual disables affected quick answers until someone checks the page references and updates `mentor/reviewed.json` with the reviewed PDF's SHA-256. Restart the server after rebuilding. Do not expose the local demo server publicly without authentication, abuse controls and a review of content redistribution rights.
 
-## Status
-
-Early-stage / architecture and design phase — no production code yet. This README documents the intended design before implementation begins, so decisions are made deliberately rather than discovered in hindsight.
+The original [SDP advisor](docs/ORIGINAL_ADVISOR.md) remains available for development. Its sample course policies, fake model and student database are isolated from KIET search.
