@@ -1,64 +1,252 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>KIET • Student mentor</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KIET Mentor</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f6f6f0;color:#1b3630;font:16px/1.6 system-ui,sans-serif}header,main{width:min(950px,92%);margin:auto}header,.bar,form,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{padding:25px 0;border-bottom:1px solid #d9ded6}header strong{font-size:20px;letter-spacing:-.6px}small,.note{color:#566d66;font-size:13px}header small{margin-left:auto}svg{background:#125545;border-radius:11px}main{padding:6vh 0 50px}h1{font:normal clamp(38px,6vw,64px)/1.05 Georgia;letter-spacing:-.04em;margin:15px 0 30px}.tag{font:bold 11px system-ui;letter-spacing:2px;text-transform:uppercase;color:#24705a}button,select,input{font:inherit;color:inherit}button,select{cursor:pointer;border:1px solid #ccd5cb;background:transparent;border-radius:24px;padding:8px 14px;font-size:14px}button:hover{background:#e1eade}form{background:white;border:1px solid #c8d3c9;padding:10px;border-radius:18px;box-shadow:0 8px 24px #21433109}input[type=search]{border:none;flex:1;min-width:140px;padding:11px;font-size:17px}form button{background:#145b49;color:white;border:none;padding:13px 24px;border-radius:12px;font-weight:bold}form button:hover{background:#0d4436}nav{margin:17px 0 30px;gap:7px}.bar{justify-content:space-between;margin:14px 0}.bar label{font-size:14px}section{margin-top:32px}article{padding:18px 22px;background:white;border-radius:14px;margin:10px 0;border:1px solid #dfe5dc;overflow-wrap:anywhere}a{color:#12634e;font-weight:600;text-underline-offset:4px}article p{margin:8px 0 0}h2{font:normal 30px Georgia;margin:0 0 10px}#answer{background:#e2ecdf;border-radius:16px;padding:24px;margin-bottom:24px;white-space:pre-line}footer{margin-top:40px;border-top:1px solid #d8dfd5;padding-top:20px}footer a{margin-right:16px}details{margin:15px 0}summary{cursor:pointer} [hidden]{display:none!important}
-</style>
-<header><svg width="42" height="42" viewBox="0 0 42 42" aria-hidden="true"><path d="M8 12 Q16 11 21 16 Q26 11 34 12 V29 Q26 28 21 32 Q16 28 8 29 Z M21 16V32" fill="none" stroke="#efffc5" stroke-width="2"/></svg><strong>KIET Mentor</strong><small>Independent student guide</small></header>
-<main><div class="tag">Academics & campus life</div><h1>What do you want to know?</h1>
-<form><input id="q" type="search" required maxlength="350" placeholder="Ask about a rule, course or faculty member…" aria-label="Question"><button>Ask ↗</button></form>
-<div class="bar"><label>Rules &nbsp;<select id="scope"><option value="all">Compare both ordinances</option><option value="ord0">Autonomous V1.2</option><option value="ord1">University · 2026 onward</option></select></label><label id="aiToggle" hidden><input type="checkbox" id="ai"> Summarize with AI</label><small id="status"></small></div>
-<nav><button>Who is dean of academics?</button><button>Back criteria</button><button>Who heads CSE?</button><button>Attendance for exams</button><button>Who teaches DBMS?</button><button>Vacation exam</button><button>Library hours</button></nav>
-<section aria-live="polite" id="result"></section>
-<footer class="note"><div id="stats"></div>
-<details><summary>Sources and limitations</summary>Public snapshots can include older courses. Confirm deadlines, grades and exceptions with your department. Moodle links use HTTP. Avoid entering credentials over HTTP. No private student records are indexed. Optional AI sends your question and matching passages to the selected provider. Leave personal details out.</details>
-<a href="https://www.kiet.edu/academics/ordinance/">Ordinances ↗</a><a href="https://www.kiet.edu/academics/faculty/">Directory ↗</a><a href="https://www.kiet.edu/academics/academic-calendar/">Calendars ↗</a><a href="https://www.kiet.edu/academics/circulars-notices/">Notices ↗</a></footer></main>
+*{box-sizing:border-box}body{margin:0;color:#202827;font:15px/1.55 "Segoe UI",Arial,sans-serif;--green:#08785f;--muted:#68716e;--line:#e3e8e6;display:flex;height:100dvh;background:#fff}
+button,input,select,textarea{font:inherit;color:inherit}button,select,summary{cursor:pointer}button{background:none;border:0;display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:9px;border-radius:10px}button:hover,summary:hover{background:#e9eeeb}button:focus-visible,summary:focus-visible,select:focus-visible{outline:2px solid var(--green)}[hidden]{display:none!important}svg{flex:none}button svg,summary svg,.icon{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+aside{width:264px;background:#f6f8f7;border-right:1px solid var(--line);display:flex;flex-direction:column;flex:none;padding:15px 13px;gap:6px;font-size:14px}
+.brand,header,.tools,.entry,.profile,.line{display:flex;align-items:center;gap:10px}.brand{padding:5px 7px 19px;font-weight:650;font-size:18px;letter-spacing:-.5px}.logo{background:var(--green);color:white;border-radius:10px;width:34px;height:34px;display:grid;place-items:center;flex:none}.logo svg{width:23px;height:23px}.brand button{margin-left:auto;color:#67716d}
+aside>button{justify-content:flex-start;padding:11px 13px;font-weight:500}#new{background:#e4f2ec;color:#08654f}#new:hover{background:#d9ece3}
+#filter{border:1px solid #ddd;background:white;padding:8px 12px;border-radius:10px;width:100%}h3{font-size:12px;color:var(--muted);font-weight:600;margin:24px 12px 5px}#list{flex:1;overflow:auto}.entry{gap:0;border-radius:9px;margin-bottom:2px}.entry:hover,.active{background:#e7ece9}.entry button:first-child{min-width:0;flex:1;display:block;text-align:left;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;padding:10px 12px}.entry button:last-child{padding:8px;color:#747b78}.entry button:last-child:hover{color:#a63232}.entry svg{width:16px}
+#empty{padding:4px 12px;color:#838c88;font-size:13px}.profile{padding:16px 8px 4px;border-top:1px solid var(--line)}.profile .logo{background:#deebe6;color:#276859;border-radius:50%}.profile small{display:block;color:var(--muted)}.profile button{margin-left:auto}
+main{flex:1;min-width:0;display:flex;flex-direction:column}header{padding:14px 24px;min-height:68px;justify-content:space-between}#model{font-weight:600;border:0;background:white;font-size:16px;padding:6px 2px}#model:disabled{color:var(--muted);opacity:1}#temp{font-size:13px;color:#58635f}#temp[aria-pressed=true]{background:#e2f1eb;color:var(--green)}#open{display:none}.closed aside{display:none}.closed #open{display:flex}
+#thread{overflow:auto;flex:1;scroll-behavior:smooth}#messages,#dock,#home{width:min(750px,92%);margin-inline:auto}
+#home{text-align:center;margin-top:auto}#campus{width:min(310px,80%);height:auto;display:block;margin:auto}h1{font-size:clamp(28px,3vw,40px);letter-spacing:-1.5px;line-height:1.2;font-weight:600;margin:20px 0 28px}
+#dock{padding:14px 0 0}main.welcome #thread{display:none}main.welcome #dock{margin-bottom:auto;padding:0}main:not(.welcome) #home,main:not(.welcome) nav{display:none}
+form{border:1px solid #d5ddda;border-radius:24px;padding:15px 15px 12px;box-shadow:0 4px 17px #233d3310,0 1px 4px #233d3308}form:focus-within{border-color:#89b4a6}textarea{background:transparent;resize:none;width:100%;font-size:16px;border:none;outline:none;display:block;min-height:46px;max-height:155px;padding:3px 6px}textarea::placeholder{color:#838c88}.tools{justify-content:space-between;margin-top:6px}.tools label{display:flex;align-items:center;gap:6px;font-size:13px;color:#55615c;background:#f4f7f5;border-radius:20px;padding:6px 11px}.tools select{background:transparent;border:0;max-width:200px}
+#send{border-radius:50%;background:var(--green);color:white;width:39px;height:39px}#send:hover{background:#065741}#send svg{width:23px;height:23px;stroke-width:2}nav{display:flex;justify-content:center;gap:9px;flex-wrap:wrap;margin-top:22px}nav button{border-radius:24px;border:1px solid var(--line);font-size:13px;padding:9px 14px;gap:7px}nav button:hover{background:#f6faf8}nav svg{color:#08785f;width:17px;height:17px}nav button:nth-child(2) svg{color:#bd7625}nav button:nth-child(3) svg{color:#6e60b9}nav button:nth-child(4) svg{color:#357cb6}
+footer{font-size:12px;text-align:center;color:var(--muted);padding:13px 20px 16px}#messages{padding:25px 0}article{margin-bottom:34px;overflow-wrap:anywhere}.user{white-space:pre-wrap;background:#eef3f1;border-radius:20px 20px 4px 20px;padding:11px 17px;max-width:82%;width:fit-content;margin:0 0 25px auto}.reply{display:flex;gap:14px}.reply .logo{width:30px;height:30px;border-radius:9px}.reply .logo svg{width:20px}.content{flex:1;min-width:0}.answer{white-space:pre-wrap;line-height:1.7;font-size:16px}.content small{color:var(--muted)}details{margin:12px 0 3px}summary{width:fit-content;border:1px solid var(--line);padding:5px 12px;border-radius:20px;font-size:13px}a{color:#086b56;text-decoration:none}a:hover{text-decoration:underline}.source{border-left:2px solid #c8dfd6;padding:3px 13px;margin:13px 0;font-size:14px;color:#515b57}.source a{font-weight:600;display:block;margin-bottom:4px}.cite{font-size:12px;font-weight:600;background:#e7f3ed;border-radius:6px;padding:1px 4px}.waiting{color:var(--muted);animation:pulse 1.4s infinite alternate}@keyframes pulse{to{opacity:.48}}#shade{display:none}
+@media(max-width:760px){aside{display:none;position:fixed;inset:0 auto 0 0;z-index:4;width:min(300px,86vw)}.drawer aside{display:flex}.drawer #shade{display:block;position:fixed;inset:0;background:#17272050;z-index:3}#open{display:flex}header{padding:10px;min-height:55px}#temp{gap:5px;font-size:12px}#model{font-size:14px}#campus{width:225px}h1{margin:14px 0 23px}nav{gap:7px;margin-top:15px}nav button{font-size:12px;padding:8px 10px}.reply{gap:9px}.answer{font-size:15px}footer{font-size:11px;padding:10px 14px}.tools select{max-width:165px}}
+@media(max-height:570px){#campus{display:none}main{overflow:auto}main.welcome #dock{padding-bottom:16px}}
+</style></head>
+<body>
+<div id="shade"></div>
+<aside>
+<div class="brand"><span class="logo" id="mark"><svg class="icon" viewBox="0 0 24 24"><path d="M2 5q5-1 10 3 5-4 10-3v13q-5-1-10 3-5-4-10-3zM12 8v13"/></svg></span>KIET Mentor<button id="close" aria-label="Collapse sidebar" data-i="panel"></button></div>
+<button id="new" data-i="edit">New chat</button>
+<button id="search" data-i="search">Search chats</button>
+<input type="search" id="filter" placeholder="Search conversations" aria-label="Search conversations" hidden>
+<h3>Recent chats</h3><div id="list"></div>
+<div class="profile"><span class="logo" data-i="user"></span><div><strong>Student</strong><small id="saved">Saved on this browser</small></div><button id="clear" data-i="trash" title="Clear all chats" aria-label="Clear all chats"></button></div>
+</aside>
+<main class="welcome">
+<header><div class="line"><button id="open" data-i="panel" aria-label="Open sidebar"></button><select id="model" aria-label="Answer mode" disabled><option value="local">Local search</option></select></div>
+<button id="temp" data-i="temp" aria-pressed="false">Temporary chat</button></header>
+<div id="thread"><div id="messages" aria-live="polite"></div></div>
+<div id="home">
+<svg id="campus" viewBox="0 0 320 110" fill="none" stroke="#287c69" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<circle cx="160" cy="65" r="59" fill="#e7f5ef" stroke="none"/>
+<path d="M18 98H302M42 103h66m104 0h66M95 42h-31q1-6 9-5 6-14 15-1 8-2 10 6m124-14h25q-2-5-7-4-7-12-13 0-5-1-6 4" stroke="#9fcabd"/>
+<path d="M113 27q4 0 6 4 2-4 6-4m67-11q4 0 6 4 2-4 6-4M258 46q3 0 5 3 2-3 5-3"/>
+<path fill="#fff" d="M67 98V58h186v40M63 58v-5h194v5z"/>
+<path id="windows" d="M75 76V65h7v11zm14 0V65h7v11zm14 0V65h7v11zM75 98V84h7v14m7 0V84h7v14m7 0V84h7v14"/>
+<use href="#windows" transform="translate(135 0)"/>
+<path fill="#fff" d="M118 98V51h84v47M112 51l48-24 48 24zm0 0h96v5h-96zM114 94h92v4h-92z"/>
+<path fill="#b9e0cf" d="M123 56h7v38h-7zm16 0h7v38h-7zm35 0h7v38h-7zm16 0h7v38h-7zM153 94V75a7 7 0 0 1 14 0v19z"/>
+<path d="M160 28V9l16 5-16 5m0 56v18m-52 9h104"/><circle cx="160" cy="42" r="5"/><path d="M160 39v3l2 1"/>
+<g id="tree"><path fill="#d4eddf" d="M42 89c-16-1-12-16-7-21-1-15 15-15 15 0 8 9 6 21-8 21z"/><path d="M42 98V72m0 7 4-4m-4 9-5-5"/></g><use href="#tree" x="234"/><use href="#tree" transform="translate(40 30) scale(.7)"/><use href="#tree" transform="translate(230 30) scale(.7)"/>
+</svg>
+<h1>What can I help with?</h1></div>
+<div id="dock">
+<form><textarea id="q" rows="1" maxlength="350" placeholder="Ask anything about KIET…" aria-label="Message KIET Mentor"></textarea>
+<div class="tools"><label><span data-i="book"></span><select id="scope" aria-label="Academic regulations"><option value="all">All regulations</option><option value="ord0">Autonomous V1.2</option><option value="ord1">University · 2026 onward</option></select></label><button id="send" aria-label="Send message" data-i="up"></button></div></form>
+<nav><button data-i="cap" data-p="What are the passing marks and backlog rules?">Exam rules</button><button data-i="people" data-p="Who is dean of academics?">Find faculty</button><button data-i="calendar" data-p="How much attendance do I need for exams?">Attendance</button><button data-i="building" data-p="What are the library hours?">Campus life</button></nav>
+</div><footer id="notice"></footer></main>
 <script>
 /*ENGINE*/
-const data=/*DATA*/,ask=createMentor(data),el=id=>document.getElementById(id)
-const count=t=>data.rows.filter(r=>r[0]===t).length
-el('stats').textContent=[new Set(data.rows.filter(r=>['web','office','faculty'].includes(r[0])).map(r=>r[3])).size+' official pages',count('faculty')+' faculty listings',count('course')+' Moodle courses',count('folder')+' categories',Object.keys(data.urls).filter(x=>x.endsWith('.pdf')).length+' PDF sources','Built '+data.date].join('  ·  ')
-el('status').textContent='Local vector search'
-if(data.private){
- document.querySelector('nav').hidden=true
- document.querySelector('footer').textContent=data.rows.length+' private passages · stored only in this file. Do not share this page.'
- document.querySelector('h1').textContent='Search your course files'
- el('scope').parentElement.hidden=true
- el('q').placeholder='Enter a subject, topic or concept'
+const data=/*DATA*/,ask=createMentor(data)
+const $=id=>document.getElementById(id)
+const paths={
+  panel:'M3 4h18v16H3zM9 4v16', edit:'M12 4H4v16h16v-8M10 14l1-4 9-9 3 3-9 9z',
+  search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
+  user:'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2a8 5 0 0 1 16 0v2',
+  trash:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
+  temp:'M8 3a10 10 0 0 1 5-1m4 1 3 3m2 4v4m-2 4-4 3m-4 1-5-1-4 1 1-5m-2-4V9m2-3 1-1',
+  book:'M2 5q5-1 10 3 5-4 10-3v13q-5-1-10 3-5-4-10-3zM12 8v13',
+  up:'M12 20V4m-7 7 7-7 7 7',stop:'M6 6h12v12H6z',
+  cap:'M2 9l10-5 10 5-10 5zM6 12v5q6 5 12 0v-5M22 9v7',
+  people:'M13 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M2 20a7 5 0 0 1 14 0M17 5q6 4 0 7m1 3q4 1 4 5',
+  calendar:'M3 5h18v16H3zM7 3v4m10-4v4M3 10h18m-13 5 3 3 5-5',
+  building:'M2 9l10-6 10 6zM5 12v6m5-6v6m4-6v6m5-6v6M2 21h20'
 }
-if(!data.private&&location.protocol==='http:'&&location.port==='8765')fetch('/config').then(r=>r.json()).then(c=>{
- if(c.ai){el('aiToggle').lastChild.textContent=' Summarize with '+c.ai;el('aiToggle').hidden=false}
-}).catch(()=>{})
-let version=0
-function node(parent,tag,text){
- const n=document.createElement(tag);n.textContent=text;parent.append(n);return n
+function icon(name){
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('class','icon');svg.setAttribute('aria-hidden','true')
+ const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',paths[name])
+ svg.append(path);return svg
 }
-async function run(){
- const question=el('q').value.trim(),scope=el('scope').value,parent=el('result'),id=++version
+document.querySelectorAll('[data-i]').forEach(el=>el.prepend(icon(el.dataset.i)))
+const main=document.querySelector('main'),form=document.querySelector('form'),q=$('q')
+const key='kiet-mentor-v2:'+location.pathname
+let chats=[],chat,provider='',temporary=!!data.private,storage=true
+const pending=new Map()
+function start(){return {id:crypto.randomUUID(),scope:'all',turns:[]}}
+function node(parent,tag,text='',cls=''){
+ const el=document.createElement(tag);el.className=cls;el.textContent=text;parent.append(el);return el
+}
+function save(){
+ if(temporary)return
+ try{localStorage.setItem(key,JSON.stringify({chats,selected:chat.id}));storage=true}
+ catch{storage=false}
+ $('saved').textContent=storage?'Saved on this browser':'Storage full or disabled'
+}
+function sidebar(){
+ const list=$('list');list.replaceChildren()
+ const term=$('filter').value.trim().toLowerCase()
+ for(const item of chats){
+   if(!item.turns.some(t=>(t.question+' '+t.answer).toLowerCase().includes(term)))continue
+   const row=node(list,'div','','entry'+(item===chat?' active':''))
+   const title=item.turns[0].question
+   const btn=node(row,'button',title);btn.title=title
+   btn.onclick=()=>select(item)
+   const del=node(row,'button');del.append(icon('trash'));del.setAttribute('aria-label','Delete '+title)
+   del.onclick=()=>{
+     if(!confirm('Delete this conversation from this browser?'))return
+     pending.get(item.id)?.abort();chats=chats.filter(c=>c!==item)
+     if(item===chat)select(start());else{save();sidebar()}
+   }
+ }
+ if(!list.children.length)node(list,'div',term?'No matching chats':'No conversations yet').id='empty'
+ $('clear').disabled=!chats.length
+}
+function select(next,temp=false){
+ if(temporary&&chat?.turns.length&&chat!==next){
+   if(!confirm('Leave and discard this temporary chat?'))return
+   pending.get(chat.id)?.abort()
+ }
+ chat=next;temporary=temp||!!data.private
+ $('scope').value=chat.scope
+ $('temp').setAttribute('aria-pressed',temporary)
+ $('filter').value='';$('filter').hidden=true
+ document.body.classList.remove('drawer')
+ q.value='';resize();save();render();q.focus()
+}
+function link(parent,label,url,cls){
+ const a=node(parent,'a',label,cls)
+ if(/^https?:\/\/(www|moodle|lms)\.kiet\.edu\//.test(url)||(data.private&&url.startsWith('file:'))){
+   a.href=url;a.rel='noopener noreferrer';a.target='_blank'
+ }
+}
+function format(el,text,hits){
+ for(const part of text.replace(/^###? /gm,'').replace(/^\* /gm,'• ').split(/(\*\*[^*]+\*\*|\[\d+\])/g)){
+   if(part.startsWith('**'))node(el,'strong',part.slice(2,-2))
+   else if(/^\[\d+\]$/.test(part)&&hits[+part.slice(1,-1)-1])link(el,part,hits[+part.slice(1,-1)-1][3],'cite')
+   else el.append(document.createTextNode(part))
+ }
+}
+function render(){
+ sidebar()
+ main.classList.toggle('welcome',!chat.turns.length)
+ const busy=pending.has(chat.id)
+ $('send').replaceChildren(icon(busy?'stop':'up'))
+ $('send').setAttribute('aria-label',busy?'Stop response':'Send message')
+ q.placeholder=chat.turns.length?'Ask a follow-up…':data.private?'Ask about your course files…':'Ask anything about KIET…'
+ const area=$('messages');area.replaceChildren()
+ for(const turn of chat.turns){
+   const art=node(area,'article')
+   node(art,'div',turn.question,'user')
+   const reply=node(art,'div','','reply')
+   const logo=$('mark').cloneNode(true);logo.removeAttribute('id');reply.append(logo)
+   const content=node(reply,'div','','content')
+   if(busy&&turn===chat.turns.at(-1)){node(content,'div','Checking KIET sources…','waiting');continue}
+   format(node(content,'div','','answer'),turn.answer,turn.hits)
+   if(turn.hits.length){
+     const detail=node(content,'details')
+     node(detail,'summary',turn.hits.length+' source'+(turn.hits.length===1?'':'s'))
+     turn.hits.forEach(([,title,body,url],i)=>{
+       const source=node(detail,'div','','source')
+       link(source,'['+(i+1)+'] '+title+' ↗',url,'')
+       node(source,'div',body)
+     })
+   }
+   node(content,'small',turn.mode)
+ }
+ notice()
+ requestAnimationFrame(()=>{const t=$('thread');t.scrollTop=t.scrollHeight})
+}
+function notice(){
+ const cloud=$('model').value==='ai'
+ $('notice').textContent=(temporary?'Temporary · History isn’t saved. ':'')+(cloud?provider+' receives your question and recent chat context. ':'Local search only. ')+(data.private?'Keep your course files private.':'Check important details with KIET.')
+}
+function resize(){q.style.height='auto';q.style.height=Math.min(155,q.scrollHeight)+'px'}
+q.oninput=resize
+q.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!pending.has(chat.id))form.requestSubmit()}}
+function excerpt(result){
+ const {answer,hits}=result
+ if(hits[0]&&/^ord[01]$/.test(hits[0][0])&&!answer.startsWith('Closest passage')){
+   return answer+'\n\n'+hits.map(([,title,body],i)=>'**'+title.split(' · PDF')[0]+'** — '+body+' ['+(i+1)+']').join('\n\n')
+ }
+ return answer
+}
+async function submit(question){
+ const target=chat
+ if(pending.has(target.id)){pending.get(target.id).abort();return}
  if(!question)return
- const {answer,hits,local}=ask(question,scope)
- el('status').textContent=local?'Private · on this device':'Local vector search'
- parent.replaceChildren()
- const box=node(parent,'div',answer);box.id='answer'
- if(!hits.length)return
- node(parent,'h2','Sources')
- hits.forEach(([kind,title,body,url],i)=>{
-   const card=node(parent,'article','')
-   const link=node(card,'a','['+(i+1)+'] '+title+' ↗')
-   link.href=url;link.target='_blank';link.rel='noopener noreferrer'
-   node(card,'p',body)
- })
- if(local||data.private||!el('ai').checked)return
- el('status').textContent='Summarizing…'
+ const scope=target.scope,prior=target.turns.slice(-4)
+ const history=[]
+ for(const t of prior){
+   if(!t.shared){history.length=0;continue}
+   history.push({question:t.question,answer:t.answer.slice(0,900),topic:t.topic})
+ }
+ const result=ask(question,scope,prior)
+ const cloud=$('model').value==='ai'&&!result.local&&!data.private&&result.hits.length>0
+ const turn={question,answer:excerpt(result),topic:result.topic||question,hits:result.hits,local:!!result.local,mode:result.local?'Private · on device':'Local search'}
+ turn.shared=cloud
+ target.turns.push(turn)
+ if(!temporary)chats=[target,...chats.filter(c=>c!==target)]
+ const controller=new AbortController()
+ if(cloud)pending.set(target.id,controller)
+ q.value='';resize();save();render();q.focus()
+ if(!cloud)return
  try{
-   const r=await fetch('/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question,scope})})
-   const j=await r.json()
-   if(id!==version)return
+   const response=await fetch('/ask',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({question,scope,history})})
+   const j=await response.json()
    if(!j.answer)throw Error()
-   box.textContent=j.answer;el('status').textContent='AI summary · check citations'
- }catch{if(id===version)el('status').textContent='AI unavailable · local search'}
+   turn.answer=j.answer;turn.mode=provider;turn.shared=true
+ }catch{turn.mode=controller.signal.aborted?'Stopped · local result':provider+' unavailable · local result'}
+ finally{
+   pending.delete(target.id)
+   if(chat===target){save();render()}
+   else if(chats.includes(target)){save();sidebar()}
+ }
 }
-document.querySelector('form').onsubmit=e=>{e.preventDefault();run()}
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{el('q').value=b.textContent;run()})
-el('scope').onchange=el('ai').onchange=run
-</script></html>
+form.onsubmit=e=>{e.preventDefault();submit(q.value.trim())}
+document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>submit(b.dataset.p))
+$('scope').onchange=()=>{chat.scope=$('scope').value;save()}
+$('new').onclick=()=>select(start())
+$('temp').onclick=()=>select(start(),!temporary)
+$('search').onclick=()=>{$('filter').hidden=false;$('filter').focus()}
+$('filter').oninput=sidebar
+$('clear').onclick=()=>{
+ if(!confirm('Delete all saved chats on this browser?'))return
+ for(const c of chats)pending.get(c.id)?.abort()
+ chats=[];if(!temporary)select(start());else{try{localStorage.removeItem(key)}catch{}sidebar()}
+}
+$('close').onclick=()=>{document.body.classList.remove('drawer');if(innerWidth>760)document.body.classList.add('closed')}
+$('open').onclick=()=>{document.body.classList.remove('closed');if(innerWidth<=760)document.body.classList.add('drawer')}
+$('shade').onclick=()=>document.body.classList.remove('drawer')
+document.onkeydown=e=>{if(e.key==='Escape')document.body.classList.remove('drawer')}
+$('model').onchange=notice
+async function init(){
+ if(data.private){
+   $('scope').parentElement.hidden=true;$('temp').hidden=true;document.querySelector('nav').hidden=true
+   $('saved').textContent='Private · no history';document.querySelector('h1').textContent='Search your course files'
+ }else{
+   try{
+     const saved=JSON.parse(localStorage.getItem(key))
+     if(Array.isArray(saved?.chats)){chats=saved.chats;chat=chats.find(c=>c.id===saved.selected)}
+   }catch{}
+ }
+ if(!data.private&&location.origin==='http://127.0.0.1:8765'){
+   try{
+     provider=(await (await fetch('/config')).json()).ai
+     if(provider){
+       const model=$('model');model.prepend(new Option(provider,'ai'))
+       model.disabled=false;model.value='ai'
+     }
+   }catch{}
+ }
+ select(chat||start(),temporary)
+}
+init()
+</script></body></html>

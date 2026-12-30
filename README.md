@@ -15,7 +15,7 @@ node mentor/server.js
 
 Open [the mentor](http://127.0.0.1:8765). The first build takes several minutes and requires access to both public Moodle hosts. Generated files stay local. For offline use, open `frontend/public/mentor.html` directly. To rebuild from a previous crawl, run `python mentor/build.py --offline`. The original Next frontend also serves this generated file after a build with `npm ci` and `npm run dev:frontend`.
 
-For Gemini, copy `mentor/.env.example` to `mentor/.env` and put your own Google AI Studio key after `GEMINI_API_KEY=`. Set `GEMINI_MODEL` to a generateContent model available to your account. Restart the Node server and select **Summarize with Gemini**. The server uses the Gemini key first and supports OpenAI when only `OPENAI_API_KEY` is configured. Only the loopback server at http://127.0.0.1:8765 offers generation. The key remains server-side. Enabling summaries sends questions and retrieved public passages to that provider. The dedicated PDA answer stays local. Other personal questions are not automatically redacted. API billing may apply. Keep credentials and student identifiers out of questions. The offline page works without an account or a key.
+For Gemini, copy `mentor/.env.example` to `mentor/.env` and put your own Google AI Studio key after `GEMINI_API_KEY=`. Set `GEMINI_MODEL` to a generateContent model available to your account. Restart the Node server and select **Summarize with Gemini**. The server uses the Gemini key first and supports OpenAI when only `OPENAI_API_KEY` is configured. Only the loopback server at http://127.0.0.1:8765 offers generation. The key remains server-side. AI mode sends the question, up to four recent AI-mode turns and retrieved public passages to that provider. The dedicated PDA answer stays local. Other personal questions are not automatically redacted. API billing may apply. Keep credentials and student identifiers out of questions. The offline page works without an account or a key.
 
 ## What to ask
 
@@ -58,3 +58,9 @@ The public crawler follows [the IT category](http://moodle.kiet.edu/moodle/cours
 4. For repeat imports, use `python mentor/sync.py "PATH_TO_DOWNLOADS" "PATH_TO_MOODLE_DL_EXECUTABLE"`. The script is suitable for Task Scheduler or cron after setup. It runs the incremental download then rebuilds the private index. There is no default schedule.
 
 The public student conduct answer uses a manually reviewed summary of Appendix A, item 29 in the [2026–27 policy](https://www.kiet.edu/assets/docs/governance/Student%20Discipline%20Policy.pdf#page=5). Review this entry in build.py and search.js when KIET changes that policy.
+
+## Conversations
+
+Gemini is selected automatically when configured. Switch to Local search to keep questions on this device. Chats and citations are stored in browser local storage. Anyone using the same browser profile can see saved chats. Use Temporary chat to avoid saving a thread. Temporary chat alone does not turn off Gemini. Private course libraries are always temporary and offline. Use the sidebar to reopen, search or delete conversations. Enter sends and Shift+Enter inserts a line break.
+
+After editing the interface or retrieval code, run `node mentor/render.js` with an existing index to regenerate the page. Restart the Node server if server or retrieval code changed.

@@ -30,7 +30,43 @@ function createMentor({rows,urls,verified,vectors,private:localOnly}) {
       [32,'Vacation exams cover FF from the immediately preceding end-semester exam. Apply during the announced window. An unfair-means FF is excluded for that session. AB and detention fall outside this route.'],
       [33,'Vacation exams cover F from the immediately preceding end-semester exam. Apply during the announced window. An unfair-means F is excluded for that session. The maximum vacation exam grade is B+.']]
   }
-  return function ask(question,scope='all'){
+  return function ask(question,scope='all',history=[]){
+    const current=lookup(question,scope)
+    if(current.local||!history.length)return current
+    const last=history.at(-1)
+    const previous=last.topic||last.question
+    const continuation=/^(and\b|what about|how about|for\b|then\b|why\b|explain|tell me more|give (me )?an example|more\b|so\b)|\b(he|him|she|her|they|them|their|that|this|those|these|his|same|it|its)\b/i.test(question)
+    if(last.local&&continuation)return {...lookup(previous,scope),local:true,topic:previous}
+    if(continuation&&/department|branch/i.test(question)){
+      const prior=lookup(previous,scope)
+      const roles=prior.hits.filter(r=>r[0]==='office'&&r[2].includes(' · '))
+      if(roles.length)return {...prior,topic:previous,answer:roles.map(r=>r[2].replace(' · ',' is listed under ')+'.').join(' ')}
+    }
+    const branch=question.match(/\b(cse|csit|ece|eee|mca|mba|IT)\b/i)
+    if(branch&&continuation&&/dean|head|faculty/i.test(previous)&&branch[0]!=='it'){
+      const topic=(/faculty/i.test(previous)?'faculty ':'dean ')+branch[0]
+      return {...lookup(topic,scope),topic}
+    }
+    const change=/\b(autonomous|university|deemed|202[4-9])\b/i.test(question)
+    if(change&&/attendance|exam|pass|back|sgpa/i.test(previous)&&!/attendance|exam|pass|back|sgpa/i.test(question)){
+      const next=/autonomous|202[45]/i.test(question)?'ord0':'ord1'
+      const topic=previous.replace(/autonomous|university|deemed|202[4-9]/gi,'')+(next==='ord0'?' autonomous':' university')
+      return {...lookup(topic,next),topic}
+    }
+    if(continuation||(!current.hits.length&&question.split(/\s+/).length<=5)){
+      const prior=lookup(previous,scope)
+      if(!current.hits.length||/^(explain|why|tell me more|give (me )?an example|what does that|how does that)/i.test(question)){
+        return {...prior,topic:previous}
+      }
+      if(/\b(he|him|she|her|they|them|their|his|those|these|its)\b/i.test(question)&&prior.hits.length){
+        return {...prior,topic:previous,hits:[...prior.hits.slice(0,4),...current.hits.filter(h=>!prior.hits.includes(h)).slice(0,4)]}
+      }
+      const hits=[...current.hits.slice(0,4),...prior.hits.filter(h=>!current.hits.includes(h)).slice(0,4)]
+      return {...current,hits}
+    }
+    return current
+  }
+  function lookup(question,scope){
     const q=question.toLowerCase(), terms=words(question)
     if(!localOnly&&/\b(sex|sexual activity|pda|public display of affection|make out|kiss(ing)?|intimacy|hook up)\b/.test(q)&&!/harass|assault|forced|abuse|education|ratio|gender/.test(q)){
       const hits=rows.filter(r=>r[0]==='conduct')

@@ -1,0 +1,5 @@
+const fs=require('node:fs')
+const read=name=>fs.readFileSync(__dirname+'/'+name,'utf8')
+const engine=read('vector.js')+'\n'+read('search.js')
+const html=read('template.html').replace('/*ENGINE*/',()=>engine).replace('/*DATA*/',()=>read('index.json'))
+fs.writeFileSync(__dirname+'/../frontend/public/mentor.html',html)

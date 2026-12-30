@@ -62,18 +62,28 @@ test('model request uses retrieved evidence and rejects invalid citation numbers
 })
 test('standalone HTML can answer with no network',async()=>{
   const html=fs.readFileSync(__dirname+'/../frontend/public/mentor.html','utf8')
-  const elements={}
-  function make(){return {children:[],append(n){this.children.push(n)},replaceChildren(){this.children=[]}}}
-  const document={getElementById:id=>elements[id]??=make(),createElement:make,querySelector:make,querySelectorAll:()=>[]}
-  const context={document,atob,location:{protocol:'file:'}}
-  vm.runInNewContext(html.split('<script>')[1].split('</script>')[0],context)
-  elements.q={value:'back'}
-  elements.scope.value='all'
-  await context.run()
-  assert.equal(elements.result.children.length,6)
-  elements.q.value='who is dean of academics'
-  await context.run()
-  assert.match(elements.result.children[0].textContent,/Adesh Kumar Pandey/)
+  const script=html.split('<script>')[1].split('</script>')[0]
+  new vm.Script(script)
+  const offline=vm.runInNewContext(script.split('const $=id=>')[0]+';ask',{atob})
+  assert.equal(offline('back').hits.length,4)
+  assert.match(offline('who is dean of academics').answer,/Adesh Kumar Pandey/)
+})
+test('follow-ups after a reload keep the right evidence',async()=>{
+  const question='Who is the dean of academics?'
+  const history=[{question,answer:ask(question).answer}]
+  const follow='Which departments are they from?'
+  const result=ask(follow,'all',history)
+  assert.match(result.answer,/Parita Jain is listed under CSE/)
+  assert.match(result.answer,/Analp Pathak is listed under IT/)
+  assert.ok(result.hits.every(r=>r[0]==='office'))
+  assert.ok(ask('And for university?','all',[{question:'attendance requirements'}]).hits.every(r=>r[0]==='ord1'))
+  assert.match(ask('What about ECE?','all',[{question:'Who is dean of CSE?'}]).answer,/Sachan/)
+  await generate(follow,'all',async(_,p)=>{
+    const input=JSON.parse(JSON.parse(p.body).messages[1].content)
+    assert.equal(input.context[0].question,question)
+    assert.match(JSON.stringify(input.evidence),/Analp Pathak/)
+    return {ok:false}
+  },history)
 })
 test('official roles retain titles and sources',()=>{
   for(const q of ['who is dean of academics','Who leads academics?', 'Academic director']){
