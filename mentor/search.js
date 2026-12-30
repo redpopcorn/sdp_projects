@@ -30,8 +30,63 @@ function createMentor({rows,urls,verified,vectors,private:localOnly}) {
       [32,'Vacation exams cover FF from the immediately preceding end-semester exam. Apply during the announced window. An unfair-means FF is excluded for that session. AB and detention fall outside this route.'],
       [33,'Vacation exams cover F from the immediately preceding end-semester exam. Apply during the announced window. An unfair-means F is excluded for that session. The maximum vacation exam grade is B+.']]
   }
+  // Personal guidance is distinct from institutional facts. These resources are
+  // curated to avoid pulling names, phone numbers or navigation text into advice.
+  const counselling=['support','KIET counselling support','KIET explains how students can access YourDOST for emotional support.','https://www.kiet.edu/student-welfare/counselling-support/']
+  const reporting=[
+    ['support','KIET anti-ragging team','Find the anti-ragging squad and committee for concerns involving ragging.','https://www.kiet.edu/student-welfare/anti-ragging/'],
+    ['support','Student grievance redressal','Review the process for raising concerns with KIET.','https://www.kiet.edu/academics/student-grievance-redressal/']
+  ]
+  const fallback={
+    crisis:'I’m glad you told me. Are you in danger right now, or have you already taken something or hurt yourself?\n\nIf you’ve already acted or might act soon, call 112 in India or go to the nearest emergency department now. Elsewhere, call your local emergency number. Don’t wait for another message here.\n\nMove away from anything you could use to hurt yourself. Ask someone nearby to stay with you. You can say, “I’m worried I might hurt myself. Please stay with me and help me get support.”',
+    danger:'Your safety comes first. If you can, get to a staffed place with other people. If someone is threatening or hurting you now, call 112 in India or your local emergency number elsewhere. Ask someone nearby to call if you can’t. Avoid confronting them. Can you reach a trusted person or campus security safely?',
+    bullying:'I’m sorry this is happening. You don’t deserve it. Are you somewhere safe right now?\n\nIf there’s an immediate threat, move toward other people and get urgent help. Otherwise, tell someone you trust today, such as a faculty mentor or warden. Ask them to come with you to report it. If safe, keep dates and screenshots privately. You can ask for help even without proof.\n\nYou could start with “I’m being targeted and I need help making it stop. Can we talk privately?”',
+    distress:'That sounds hard to carry alone. Are you safe right now? If you’re thinking of hurting yourself, tell someone nearby who can stay with you and help you get urgent care.\n\nFor today, try one small step. Message someone you trust, “I’ve been having a rough time. Could you sit with me for a bit?” A counsellor can also help you work through this. What’s been the hardest part lately?',
+    relationship:'If you’d like to get to know them, start with a small conversation about something you share. If they seem interested, try “I enjoy talking with you. Want to get tea after class?” Give them room to say no and respect their answer. Do you already talk to each other?',
+    general:'Let’s take it one step at a time. What would you like to change, and what’s getting in the way? You can leave out names and identifying details.'
+  }
+  function support(question,history){
+    const q=question.toLowerCase().replace(/[’']/g,'').trim()
+    const last=history.at(-1)
+    const prior=last?.support
+    const urgent=/\b(suicid\w*|kill myself|hurt myself|harm myself|self[- ]?harm\w*|end (my life|it all)|want to die|wanna die|dont want to (live|be alive)|cant go on|better off without me|overdos\w*|took too many pills|dont wanna live|wish i was dead|wish i were dead|want to end it|cut myself|taking my own life|no reason to live|marna chahta|marna chahti|jeena nahi)\b/.test(q)
+    const danger=/\b(not safe|unsafe right now|in immediate danger|being attacked|attacking me|hitting me|threatening me now|threatened to kill|going to (hurt|kill) (me|someone)|beating me|being beaten|not safe right now|theyre following me|going to attack me|outside my (room|door)|have a weapon)\b/.test(q)
+    const bullying=/\b(bull(y|ies|ied|ying|ing)|cyberbull\w*|ragging|harass\w*|stalk\w*|blackmail\w*|threaten\w*|assault\w*|molest\w*|picking on me|pick on me|mocking me|making fun of me|make fun of me|touching me|abusing me|abused|pareshan kar)\b/.test(q)
+    const distress=/\b(d[ei]press\w*|anxi\w*|lonely|loneliness|alone|feeling low|sad|miserable|worthless|hopeless|overwhelmed|burnt out|burnout|panic\w*|stressed|crying|homesick|mental health|cant sleep|hate myself|struggling|scared|no friends|not okay|not ok|udas|udaas|tension hai)\b/.test(q)
+    const relationship=/\b(crush|dating|girlfriend|boyfriend|heartbreak|break[ -]?up|broke up|(?:she|he|they) (?:said no|rejected me|doesnt like me|left me)|friendship advice|(?:talk|speak) to (?:a |my )?(?:girls?|boys?|guys?|crush)|relationship advice|like (a |this |the |that )?(girl|boy|guy|person|someone|her|him|them)|in love|ask (her|him|them) out|rejected me|mujhe .+ pasand)\b/.test(q)
+    const academic=/\b(ordinance|criteria|cutoff|syllabus|attendance|sgpa|cgpa|grades?|passing marks|dean|hod|registrar|fees?|faculty|exam dates?|timetable|calendar|library hours|vacation exam|backlog rules|who teaches|moodle|anti.ragging (squad|committee|form)|counselling (support|services))\b/.test(q)
+    const coaching=/\b(improve (my )?(grades?|marks|cgpa|confidence|communication)|prepare for (my )?(exam|interview|placement)|study (better|more effectively)|handle (failure|rejection|stress)|deal with (failure|rejection|stress))\b/.test(q)
+    const personal=/\b(i|im|ive|my|me|mine|we|feeling|facing|help|friend)\b/.test(q)
+    let kind
+    if(urgent)kind='crisis'
+    else if(danger)kind='danger'
+    else if((prior==='crisis'||prior==='danger')&&!academic&&!bullying){
+      if(/\b(im safe|i am safe|safe now|with a friend|got help)\b/.test(q)){
+        return {support:'distress',local:true,hits:[counselling],answer:'I’m glad you’re safer now. Stay with someone you trust and let them know what happened. If you’ve taken something or been injured, get urgent medical care even if you feel better. Who could help you get support today?'}
+      }
+      kind=prior
+    }
+    else if(bullying&&(personal||!academic))kind='bullying'
+    else if(distress&&(personal||!academic))kind='distress'
+    else if(relationship)kind='relationship'
+    else if(coaching)kind='general'
+    else if(!academic&&prior&&Object.hasOwn(fallback,prior)&&!/^what (is|are) |^who (is|are) |^where is /.test(q))kind=prior
+    else if(!academic&&/\b(advi[cs]e|guidance|motivation|procrastinat\w*|study tips|study plan|time management|make friends|peer pressure|exam stress|career advice|talk to someone|need help|help me cope|what should i do|i feel|how do i deal|i am feeling|im feeling)\b/.test(q))kind='general'
+    else if(!academic&&/\b(i feel|i want to be|im|ive|myself|yaar|mujhe|i dont know how|i need someone|i cant|i have trouble|im having trouble|my parents|my friends?|my roommate)\b/.test(q)&&!/\b(kiet|exam|grade|back|backlog|rule|result|form|deadline|transcript|batch|intake|dbms|holidays|hostel|course|semester|programme|syllabus|cgpa|admission|scholarship|teacher|library|permission|pda|sex|allowed|college|campus|fee|leave|department|class|rank|placement)\b/.test(q))kind='general'
+    if(!kind)return null
+    const local=kind==='crisis'||kind==='danger'
+    const hits=kind==='bullying'||kind==='danger'?[...reporting,counselling]:kind==='distress'||kind==='crisis'?[counselling]:[]
+    let answer=fallback[kind]
+    if(kind==='relationship'&&/said no|rejected|not interested/.test(q))answer='Rejection can sting. Respect their answer and give them space. If you need a reply, “Thanks for being honest. I understand” is enough. What part feels hardest right now?'
+    if(kind==='crisis'&&/\b(my friend|my roommate|my classmate)\b/.test(q))answer='Is your friend safe right now? If they may act soon or have already hurt themselves, call 112 in India or your local emergency number now. Stay with them if it’s safe, or get someone nearby to help. Ask directly if they’re thinking about suicide and listen without judging. Involve a trusted adult or professional, even if they asked you to keep it secret.'
+    return {support:kind,local,hits,answer}
+  }
+
   return function ask(question,scope='all',history=[]){
+    const advice=!localOnly&&support(question,history)
+    if(advice)return advice
     const current=lookup(question,scope)
+    if(history.at(-1)?.support)return current
     if(current.local||!history.length)return current
     const last=history.at(-1)
     const previous=last.topic||last.question

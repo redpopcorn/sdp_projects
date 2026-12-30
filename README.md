@@ -64,3 +64,11 @@ The public student conduct answer uses a manually reviewed summary of Appendix A
 Gemini is selected automatically when configured. Switch to Local search to keep questions on this device. Chats and citations are stored in browser local storage. Anyone using the same browser profile can see saved chats. Use Temporary chat to avoid saving a thread. Temporary chat alone does not turn off Gemini. Private course libraries are always temporary and offline. Use the sidebar to reopen, search or delete conversations. Enter sends and Shift+Enter inserts a line break.
 
 After editing the interface or retrieval code, run `node mentor/render.js` with an existing index to regenerate the page. Restart the Node server if server or retrieval code changed.
+
+## Personal guidance
+
+Use **Talk it through** to open a temporary thread, or ask directly in a normal chat. Temporary chats are excluded from browser history. Gemini still receives the question and recent AI context unless you choose Local search. Ordinary chats are saved in this browser. Avoid including identifying details.
+
+Guidance can use general advice without academic citations. The mentor displays selected [counselling](https://www.kiet.edu/student-welfare/counselling-support/), [anti-ragging](https://www.kiet.edu/student-welfare/anti-ragging/) and [student grievance](https://www.kiet.edu/academics/student-grievance-redressal/) links separately. Recognized immediate danger and self-harm signals use an immediate local response. Keyword matching can miss or misinterpret risk. This is not a monitored service, and it cannot contact anyone on a student's behalf. For immediate danger in India call 112.
+
+Review guidance against [WHO suicide prevention guidance](https://www.who.int/news-room/questions-and-answers/item/suicide) and [StopBullying.gov on preserving evidence](https://www.stopbullying.gov/cyberbullying/how-to-report) when updating these responses.

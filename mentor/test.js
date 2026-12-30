@@ -104,3 +104,46 @@ test('persisted embeddings align with source rows and retrieve relevant text',()
   assert.match(data.rows[best].join(' '),/hostel|accommodation/i)
   assert.ok(scores[best]>.35)
 })
+
+test('personal questions can use Gemini without invented KIET citations',async()=>{
+  const old=process.env.GEMINI_API_KEY
+  process.env.GEMINI_API_KEY='fixture-key'
+  try{
+    for(const [question,kind] of [['i like a girl','relationship'],['i am feeling dipressed','distress'],['am facing bullying','bullying'],['help me with time management','general']]){
+      const result=ask(question)
+      assert.equal(result.support,kind)
+      assert.doesNotMatch(result.answer,/exam cell/)
+      const advice=await generate(question,'all',async(_,p)=>{
+        const body=JSON.parse(p.body)
+        assert.match(body.systemInstruction.parts[0].text,/boundaries/)
+        assert.equal(JSON.parse(body.contents[0].parts[0].text).support,kind)
+        return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:'What would help most today?'}]}}]})}
+      })
+      assert.equal(advice,'What would help most today?')
+    }
+  }finally{
+    if(old===undefined)delete process.env.GEMINI_API_KEY
+    else process.env.GEMINI_API_KEY=old
+  }
+})
+test('student resources, immediate safety, and personal follow-ups',async()=>{
+  const bully=ask('My seniors keep bullying me')
+  assert.ok(bully.hits.some(r=>r[3].endsWith('/anti-ragging/')))
+  assert.match(ask('I feel depressed').hits[0][3],/counselling-support/)
+  const prior=[{question:'I like a girl',support:'relationship'}]
+  assert.equal(ask('What should I say to her?','all',prior).support,'relationship')
+  assert.equal(ask('Who is dean of academics?','all',prior).support,undefined)
+  for(const question of ['I might hurt myself tonight','They are hitting me right now','I want to die']){
+    assert.equal(ask(question).local,true)
+    assert.match(ask(question).answer,/112/)
+    assert.equal(await generate(question,'all',()=>assert.fail()),null)
+  }
+  assert.equal(ask('What is the attendance requirement?').support,undefined)
+})
+test('personal wording preserves KIET lookups and study coaching',()=>{
+  for(const q of ['tell me about DBMS','how can i apply for a transcript','what about my batch?','I need help with attendance']){
+    assert.equal(ask(q).support,undefined)
+  }
+  assert.equal(ask('How do I improve my grades?').support,'general')
+  assert.equal(ask('how to talk to girls').support,'relationship')
+})
